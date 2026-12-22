@@ -2,6 +2,7 @@ package uz.aethera.tinyasr
 
 import android.Manifest
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -33,7 +34,8 @@ private const val CHUNK = RATE / 10
  * tinyasr event JSON plus timing. Timings go to logcat (tag Tinyasr); audio and text never do.
  *
  * Testing without speaking: a 16 kHz mono 16-bit WAV at <external files dir>/tinyasr-feed.wav (put there with adb)
- * is played into the session in real time instead of the microphone, then silence, like a quiet room.
+ * is played into the session in real time instead of the microphone, then silence, like a quiet room. Debuggable
+ * builds only: a released app listens to the microphone and nothing else.
  */
 class TinyasrModule : Module() {
   private val engine: ExecutorService = Executors.newSingleThreadExecutor { task -> Thread(task, "tinyasr-engine") }
@@ -196,7 +198,8 @@ class TinyasrModule : Module() {
   }
 
   private fun startSource(): AudioSource {
-    val feed = context.getExternalFilesDir(null)?.let { File(it, "tinyasr-feed.wav") }
+    val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val feed = if (debuggable) context.getExternalFilesDir(null)?.let { File(it, "tinyasr-feed.wav") } else null
     if (feed != null && feed.isFile) {
       Log.i(TAG, "test feed: ${feed.length()} bytes from tinyasr-feed.wav instead of the microphone")
       return FileFeed(readWav(feed))
