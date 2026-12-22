@@ -1,0 +1,114 @@
+{
+  "expo": {
+    "name": "Aethera POS",
+    "slug": "aethera-pos",
+    "version": "1.0.5",
+    "orientation": "default",
+    "icon": "./assets/brand/icon.png",
+    "scheme": "aethera-pos",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "uz.aethera.pos",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "NSLocalNetworkUsageDescription": "Ilova restorandagi kassa serveriga lokal tarmoq orqali ulanadi / Приложение подключается к кассе ресторана по локальной сети."
+      }
+    },
+    "android": {
+      "package": "uz.aethera.pos",
+      "versionCode": 6,
+      "adaptiveIcon": {
+        "backgroundColor": "#14319F",
+        "foregroundImage": "./assets/brand/android-foreground.png",
+        "monochromeImage": "./assets/brand/android-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.VIBRATE",
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.WAKE_LOCK",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ],
+      "predictiveBackGestureEnabled": false,
+      "allowBackup": false
+    },
+    "runtimeVersion": "1.0.3",
+    "plugins": [
+      "expo-router",
+      "expo-updates",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#14319F",
+          "image": "./assets/brand/android-foreground.png",
+          "imageWidth": 200
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kamera kassadagi QR-kodni skanerlash uchun kerak / Камера нужна, чтобы отсканировать QR-код кассы.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/brand/android-monochrome.png",
+          "color": "#14319F",
+          "defaultChannel": "ready"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Mikrofon ovozli zakaz uchun kerak / Микрофон нужен для голосового заказа.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-status-bar",
+      "./plugins/with-release-signing.js"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "owner": "samuraiy",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "e9a3cde2-e0a5-4f6b-a913-afb8f7b13587"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e9a3cde2-e0a5-4f6b-a913-afb8f7b13587",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    }
+  }
+}

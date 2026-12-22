@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'uz.aethera'
+version = '1.0.0'
+
+// Foreground service that keeps React Native's JS timers (the live feed) running with the phone in a pocket.
+android {
+  namespace "uz.aethera.keepalive"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // HeadlessJsTaskService and the headless task config live in React Native itself.
+  implementation 'com.facebook.react:react-android'
+}

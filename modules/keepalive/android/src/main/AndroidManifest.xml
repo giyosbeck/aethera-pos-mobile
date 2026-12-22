@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <!-- Type connectedDevice: the phone stays in touch with the restaurant's kassa, a device on the local network.
+       Android 14+ wants one of the type's prerequisite permissions: CHANGE_NETWORK_STATE (normal, granted on install).
+       Not dataSync: Android 15 cuts that type off after 6 hours a day, shorter than a shift. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+  <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <application>
+    <service
+      android:name="uz.aethera.keepalive.KeepaliveService"
+      android:exported="false"
+      android:foregroundServiceType="connectedDevice" />
+  </application>
+</manifest>

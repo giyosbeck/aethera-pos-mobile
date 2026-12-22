@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'uz.aethera'
+version = '1.0.0'
+
+// libtinyasr_jni.so (src/main/jniLibs) and the model (src/main/assets/tinyasr) are built and copied by
+// scripts/build-tinyasr-android.sh; scripts/build-apk.sh runs it when they are missing.
+android {
+  namespace "uz.aethera.tinyasr"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

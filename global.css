@@ -1,0 +1,55 @@
+/* Aethera CRM colour tokens. One set of semantic names; the dark values follow the system appearance.
+   Keep in sync with src/theme/palette.ts (a test compares them). Values are "R G B" so classes can add alpha. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-background: 243 242 238;
+  --color-surface: 255 255 255;
+  --color-surface-sunken: 232 230 224;
+  --color-surface-raised: 255 255 255;
+  --color-label: 20 22 28;
+  --color-label-secondary: 78 83 95;
+  --color-label-tertiary: 94 99 110;
+  --color-separator: 221 220 214;
+  --color-accent: 31 63 168;
+  --color-accent-foreground: 255 255 255;
+  --color-success: 22 112 68;
+  --color-warning: 140 80 0;
+  --color-danger: 186 42 35;
+  --color-info: 16 100 156;
+  --color-lead: 241 230 211;
+  --color-lead-foreground: 110 78 36;
+  --color-scrim: 20 22 28;
+  --color-chat: 233 230 222;
+  --color-bubble: 255 255 255;
+  --color-media: 0 0 0;
+  --color-on-media: 255 255 255;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: 9 10 13;
+    --color-surface: 24 26 32;
+    --color-surface-sunken: 36 39 47;
+  --color-surface-raised: 52 56 66;
+    --color-label: 243 243 240;
+    --color-label-secondary: 168 173 184;
+    --color-label-tertiary: 138 144 156;
+    --color-separator: 48 52 62;
+    --color-accent: 128 154 248;
+    --color-accent-foreground: 9 14 38;
+    --color-success: 96 208 146;
+    --color-warning: 244 186 86;
+    --color-danger: 255 128 118;
+    --color-info: 110 186 244;
+    --color-lead: 62 52 36;
+    --color-lead-foreground: 232 202 150;
+    --color-scrim: 0 0 0;
+    --color-chat: 14 15 19;
+    --color-bubble: 33 36 45;
+    --color-media: 0 0 0;
+    --color-on-media: 255 255 255;
+  }
+}

@@ -1,0 +1,74 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+example
+
+# generated native folders
+/ios
+/android
+
+# test coverage
+coverage/
+
+
+
+
+# Secrets: server/keystore values live in ./credentials (never committed)
+credentials
+credentials.*
+!credentials.example
+*.keystore
+release-keys/
+# Firebase config for push (APK 1.0.5): from the Firebase console, copied into each checkout that builds
+google-services.json
+
+# APK release feed output of scripts/release-apk.sh (uploaded by hand to updates.aethera.uz/pos/android/)
+/release/
+
+# On-device speech engine: built / copied by scripts/build-tinyasr-android.sh (the tinyasr source itself is committed)
+/modules/tinyasr/vendor/tinyasr/target/
+/modules/tinyasr/android/src/main/jniLibs/
+/modules/tinyasr/android/src/main/assets/tinyasr/
+/modules/tinyasr/android/build/
+# The same for the iPhone app: scripts/build-tinyasr-ios.sh
+/modules/tinyasr/ios/TinyASR.xcframework/
+/modules/tinyasr/ios/models/
+# Keepalive module (APK 1.0.4): Gradle output
+/modules/keepalive/android/build/
+# Models fetched by scripts/fetch-tinyasr-models.sh
+/.tinyasr-models/

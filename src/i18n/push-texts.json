@@ -1,0 +1,96 @@
+{
+  "titles": {
+    "ready.title": {
+      "uz": {
+        "29": "29-stol: taom tayyor",
+        "Stol 29": "29-stol: taom tayyor",
+        "Stol 106-107": "106-107-stol: taom tayyor",
+        "VIP": "VIP-stol: taom tayyor"
+      },
+      "ru": {
+        "29": "Стол 29: блюдо готово",
+        "Stol 29": "Стол 29: блюдо готово",
+        "Stol 106-107": "Стол 106-107: блюдо готово",
+        "VIP": "Стол VIP: блюдо готово"
+      }
+    },
+    "call.title": {
+      "uz": {
+        "29": "29-stol chaqiryapti",
+        "Stol 29": "29-stol chaqiryapti",
+        "Stol 106-107": "106-107-stol chaqiryapti",
+        "VIP": "VIP-stol chaqiryapti"
+      },
+      "ru": {
+        "29": "Стол 29 зовёт",
+        "Stol 29": "Стол 29 зовёт",
+        "Stol 106-107": "Стол 106-107 зовёт",
+        "VIP": "Стол VIP зовёт"
+      }
+    },
+    "control.unattendedTitle": {
+      "uz": {
+        "29": "29: ofitsiant kelmadi",
+        "Stol 29": "Stol 29: ofitsiant kelmadi",
+        "Stol 106-107": "Stol 106-107: ofitsiant kelmadi",
+        "VIP": "VIP: ofitsiant kelmadi"
+      },
+      "ru": {
+        "29": "29: официант не подошёл",
+        "Stol 29": "Stol 29: официант не подошёл",
+        "Stol 106-107": "Stol 106-107: официант не подошёл",
+        "VIP": "VIP: официант не подошёл"
+      }
+    },
+    "control.seatedTitle": {
+      "uz": {
+        "29": "29-stolga mehmon oʻtirdi",
+        "Stol 29": "29-stolga mehmon oʻtirdi",
+        "Stol 106-107": "106-107-stolga mehmon oʻtirdi",
+        "VIP": "VIP-stolga mehmon oʻtirdi"
+      },
+      "ru": {
+        "29": "Стол 29: гости сели",
+        "Stol 29": "Стол 29: гости сели",
+        "Stol 106-107": "Стол 106-107: гости сели",
+        "VIP": "Стол VIP: гости сели"
+      }
+    },
+    "bron.seatedTitle": {
+      "uz": {
+        "29": "29-stol (bron): mehmon oʻtqazildi",
+        "Stol 29": "29-stol (bron): mehmon oʻtqazildi",
+        "Stol 106-107": "106-107-stol (bron): mehmon oʻtqazildi",
+        "VIP": "VIP-stol (bron): mehmon oʻtqazildi"
+      },
+      "ru": {
+        "29": "Стол 29 (бронь): посадили гостей",
+        "Stol 29": "Стол 29 (бронь): посадили гостей",
+        "Stol 106-107": "Стол 106-107 (бронь): посадили гостей",
+        "VIP": "Стол VIP (бронь): посадили гостей"
+      }
+    }
+  },
+  "bodies": {
+    "call.waiter": {
+      "uz": "Ofitsiantni chaqirdi",
+      "ru": "Зовут официанта"
+    },
+    "call.bill": {
+      "uz": "Hisob soʻrayapti",
+      "ru": "Просят счёт"
+    },
+    "call.toManagers": {
+      "uz": "Stolda ofitsiant yoʻq — kimnidir yuboring",
+      "ru": "У стола нет официанта — отправьте кого-нибудь"
+    },
+    "control.unattendedBody": {
+      "uz": "Mehmonlarga hech kim yondashmadi — boring",
+      "ru": "К гостям никто не подошёл — подойдите"
+    },
+    "control.seatedBody": {
+      "uz": "Mehmonlarni kutib oling",
+      "ru": "Встретьте гостей"
+    }
+  }
+}
