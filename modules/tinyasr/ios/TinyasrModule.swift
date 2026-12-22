@@ -3,17 +3,19 @@ import AVFoundation
 import ExpoModulesCore
 
 private let rate = 16_000.0
-/// 100 ms of audio per push.
-private let chunk = 1_600
+#if targetEnvironment(simulator)
+  /// 100 ms of audio per push.
+  private let chunk = 1_600
+#endif
 
 /// tinyasr (on-device speech recognition, GPL-3.0-or-later: source in modules/tinyasr/vendor/tinyasr) as an Expo module:
 /// the iPhone side of the Android module, with the same functions, events and error codes. One live session at a time,
 /// fed by the microphone (16 kHz mono float). Every tinyasr call runs on `queue`; results reach JavaScript as raw
 /// tinyasr event JSON plus timing. Audio and text are never stored or logged.
 ///
-/// Testing without speaking: a 16 kHz mono WAV at <Documents>/tinyasr-feed.wav (the app shares no files, so only the
-/// simulator or a development install can put one there) is played into the session in real time instead of the
-/// microphone, then silence, like a quiet room.
+/// Testing without speaking, in the simulator only (a real iPhone has no such path): a 16 kHz mono WAV at
+/// <Documents>/tinyasr-feed.wav is played into the session in real time instead of the microphone, then silence, like a
+/// quiet room.
 public class TinyasrModule: Module {
   private let queue = DispatchQueue(label: "uz.aethera.tinyasr", qos: .userInitiated)
   /// start / stop one after the other (async functions may run at once): a sheet closed while the mic was still
@@ -160,11 +162,12 @@ public class TinyasrModule: Module {
   // MARK: - Audio sources (under `control`; every chunk goes to the engine in order)
 
   private func startSource() throws {
-    if let feed = Self.feedURL(), FileManager.default.fileExists(atPath: feed.path) {
-      startFeed(try Self.readFeed(feed))
-    } else {
-      try startMicrophone()
-    }
+    #if targetEnvironment(simulator)
+      if let feed = Self.feedURL(), FileManager.default.fileExists(atPath: feed.path) {
+        return startFeed(try Self.readFeed(feed))
+      }
+    #endif
+    try startMicrophone()
   }
 
   private func stopSource() {
@@ -239,6 +242,7 @@ public class TinyasrModule: Module {
     return Array(UnsafeBufferPointer(start: channel[0], count: Int(out.frameLength)))
   }
 
+  #if targetEnvironment(simulator)
   /// Plays a recording in real time, 100 ms at a time, then silence until stopped.
   private func startFeed(_ pcm: [Float]) {
     var sent = 0
@@ -268,6 +272,7 @@ public class TinyasrModule: Module {
     guard let channel = buffer.floatChannelData else { return [] }
     return Array(UnsafeBufferPointer(start: channel[0], count: Int(buffer.frameLength)))
   }
+  #endif
 
   // MARK: - Helpers
 

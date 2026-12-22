@@ -21,7 +21,7 @@ export function routeFor(saved: Saved): Target {
 }
 
 /** Screens reachable from every signed-in screen (each checks the person's role itself). */
-const SHARED = ['settings', 'stop-list', 'sales', 'batches', 'purchases', 'control', 'staff', 'devices', 'signal', 'restaurants', 'owners'];
+const SHARED = ['settings', 'licenses', 'stop-list', 'sales', 'batches', 'purchases', 'control', 'staff', 'devices', 'signal', 'restaurants', 'owners'];
 
 /** The super admin's / biznes egasi's home and the cloud screens under it (Mini App tree). */
 const HOME = ['home', 'business', 'restaurant', 'signal', 'owners', 'journal'];
@@ -33,7 +33,7 @@ const HOME = ['home', 'business', 'restaurant', 'signal', 'owners', 'journal'];
  * orqali») and Sozlamalar; a cloud home does not (its sign-in is done, and Sozlamalar needs an open restaurant).
  */
 export function allowedSegments(target: Target, remote = false): string[] {
-  if (target === 'home') return remote ? HOME : [...HOME, 'remote', 'settings'];
+  if (target === 'home') return remote ? HOME : [...HOME, 'remote', 'settings', 'licenses'];
   if (target === 'waiter' || target === 'kitchen' || target === 'mode') return [target, ...SHARED];
   if (target === 'connect') return ['connect', 'pair', 'remote'];
   // The remote picker: «Biznes egalari» (super admin) opens before any restaurant is picked.

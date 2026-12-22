@@ -206,6 +206,8 @@ describe('session routing', () => {
     expect(modeForRole('cook')).toBe('kitchen');
     expect(modeForRole('cashier')).toBeNull();
     expect(allowedSegments('waiter')).toContain('settings');
+    // The GPL text and where the source is must open for everyone who can open Sozlamalar (it was bounced back once).
+    for (const target of ['waiter', 'kitchen', 'mode', 'home'] as const) expect(allowedSegments(target)).toContain('licenses');
     // «Sotuv» opens from the kitchen header; a signed-out phone never reaches it.
     expect(allowedSegments('kitchen')).toContain('sales');
     // The hub's Zakupka tile opens /purchases: the route guard must let the manager's home reach it.
