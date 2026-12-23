@@ -53,6 +53,8 @@ const sizes = {
    * long lead name ran past the screen edge (owner's phone, 2026-11-30). Fits a 360-point phone beside the back button.
    */
   'header-title': 240,
+  /** The app's own icon on the «update required» screen. */
+  'app-icon': 88,
   message: 320,
   /** The widest a photo, an animation or a video's thumbnail is drawn in a chat. */
   media: 260,

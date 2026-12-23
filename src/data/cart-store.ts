@@ -30,6 +30,11 @@ const put = (orderId: string, cart: Cart) => {
   emit();
 };
 
+const hasUnsent = () => [...carts.values()].some((cart) => cart.lines.length > 0);
+
+/** Some order has picked dishes that have not gone to the kitchen yet. */
+export const useUnsentCart = () => useSyncExternalStore(subscribe, hasUnsent);
+
 export function useCart(orderId: string) {
   const cart = useSyncExternalStore(subscribe, () => cartOf(orderId));
   return {

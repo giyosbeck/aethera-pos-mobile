@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PinReminder } from '@/components/domain/pin-change';
+import { UpdateGate } from '@/components/templates/update-gate';
 import { useCameraAlarms, useManagerCalls, useWaiterSeated, useWaiterUnattended } from '@/data/alerts';
 import { ApkUpdateProvider } from '@/data/apk-update';
 import { canControl } from '@/data/control';
@@ -188,15 +189,17 @@ export function AppRoot() {
       <SafeAreaProvider>
         <I18nProvider>
           <ApkUpdateProvider>
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          <UpdateGate>
           <SessionProvider>
             <Queries>
               <Live>
-                <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
                 <Guard />
                 <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
               </Live>
             </Queries>
           </SessionProvider>
+          </UpdateGate>
           </ApkUpdateProvider>
         </I18nProvider>
       </SafeAreaProvider>
