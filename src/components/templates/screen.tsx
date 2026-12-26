@@ -12,6 +12,7 @@ import { useLive } from '@/data/live';
 import { useSession } from '@/data/session';
 import { useT } from '@/i18n';
 import { spacing } from '@/theme';
+import { usePlain, useTap } from '@/theme/plain';
 
 export type ScreenProps = {
   title: string;
@@ -45,9 +46,12 @@ export function Screen({ title, subtitle, onBack, actions, toolbar, footer, scro
   const { saved } = useSession();
   const { t } = useT();
   const apk = useApkUpdate();
+  const tap = useTap();
+  const plain = usePlain();
   const heading = (
     <>
-      <Text variant={large ? 'kitchen-title' : 'title'} numberOfLines={1}>
+      {/* Plain mode: a page named after a table shows the whole name («Stol raqamsiz 13-kamera»), on two lines if need be. */}
+      <Text variant={large ? 'kitchen-title' : 'title'} numberOfLines={plain ? 2 : 1}>
         {title}
       </Text>
       {subtitle ? (
@@ -73,7 +77,7 @@ export function Screen({ title, subtitle, onBack, actions, toolbar, footer, scro
       {saved.demo ? <Banner tone="warning" icon="alert" message={t('demo.banner')} large={large} /> : null}
       <Row gap="sm" px="lg" py="sm" className="min-h-control">
         {onBack ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="back" onPress={onBack} className="h-tap w-tap items-center justify-center rounded-full">
+          <Pressable accessibilityRole="button" accessibilityLabel="back" onPress={onBack} className={`${tap.square} items-center justify-center rounded-full`}>
             <Icon name="back" size="lg" />
           </Pressable>
         ) : null}

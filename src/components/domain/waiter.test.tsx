@@ -1,9 +1,11 @@
-import { render, screen } from '@testing-library/react-native';
+import { render, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
 
 import type { ItemStatus, MenuItem, OrderItem, Table } from '@/data/contract';
 import { I18nProvider, translate } from '@/i18n';
+import { PLAIN_MAX_FONT_SCALE, PlainProvider } from '@/theme/plain';
 
-import { MenuItemRow, OrderItemRow, TableTile } from './waiter';
+import { MenuItemRow, OrderItemRow, PinPad, TableTile } from './waiter';
 
 /**
  * «Olib bordim» (owner 2026-12-10): the kitchen TVs only show from kassa 0.1.13, cooks may never press «Tayyor», so the
@@ -126,5 +128,101 @@ describe('KULRANG on the hall grid', () => {
     expect(screen.queryByText(label)).toBeNull();
     await tile(table('tozalash'));
     expect(screen.queryByText(label)).toBeNull();
+  });
+});
+
+/** Guests sit and nobody came (PM 2026-12-26): among 27 tables that say «Boʻsh», this one must not say it too. */
+describe('a table whose guests wait', () => {
+  const table = (camera?: string, order: Table['open_order'] = null): Table => ({ id: 't', name: 'Stol 7', seats: 4, open_order: order, ...(camera ? { camera } : {}) });
+  const bill = { id: 'o', total: 0, waiter_id: 'w2', waiter_name: 'Olim', opened_at: '' };
+  const tile = async (t: Table, plain = true) => {
+    await SecureStore.setItemAsync('aethera-pos.plain', plain ? '1' : '0');
+    await render(
+      <PlainProvider>
+        <I18nProvider>
+          <TableTile table={t} mine={false} onPress={() => undefined} />
+        </I18nProvider>
+      </PlainProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('Stol 7').props.adjustsFontSizeToFit === true).toBe(plain));
+  };
+  const waiting = translate('uz', 'signal.waiting');
+
+  it.each([['kutmoqda', true], ['kechikdi', true], ['kutmoqda', false], ['kechikdi', false]])('«%s» says «Mehmon kutmoqda», not «Boʻsh» (simple mode: %s)', async (word, plain) => {
+    await tile(table(word), plain);
+    expect(screen.getByText(waiting)).toBeTruthy();
+    expect(screen.queryByText(/Boʻsh/)).toBeNull();
+    expect(screen.getByRole('button').props.accessibilityLabel).toBe(`Stol 7 ${waiting}`);
+  });
+
+  it('keeps both words whole in a narrow tile at any text size: a line for each, smaller letters rather than a broken word', async () => {
+    await tile(table('kutmoqda'), false);
+    const label = screen.getByText(waiting).props;
+    expect(label.numberOfLines).toBe(waiting.split(' ').length);
+    expect(label.adjustsFontSizeToFit).toBe(true);
+    expect(label.maxFontSizeMultiplier).toBe(PLAIN_MAX_FONT_SCALE);
+  });
+
+  it('a waiter opened it, or the camera says something else: as before', async () => {
+    await tile(table('kechikdi', bill));
+    expect(screen.queryByText(waiting)).toBeNull();
+    expect(screen.getByText(translate('uz', 'waiter.busy'))).toBeTruthy();
+    await screen.unmount();
+    await tile(table('tozalash'));
+    expect(screen.queryByText(waiting)).toBeNull();
+    expect(screen.getByText(translate('uz', 'waiter.free'))).toBeTruthy();
+  });
+});
+
+/**
+ * Sinovʼs real names (PM 2026-12-26). On one line they ended as «Stol raqamsiz…»: the tables of two cameras looked
+ * the same, and a waiter would open the wrong one.
+ */
+describe('a long table name on its tile', () => {
+  const show = async (name: string, plain: boolean) => {
+    await SecureStore.setItemAsync('aethera-pos.plain', plain ? '1' : '0');
+    await render(
+      <PlainProvider>
+        <I18nProvider>
+          <TableTile table={{ id: name, name, seats: 4, open_order: null }} mine={false} onPress={() => undefined} />
+        </I18nProvider>
+      </PlainProvider>,
+    );
+    await waitFor(() => expect(screen.getByText(name).props.adjustsFontSizeToFit === true).toBe(plain));
+    return screen.getByText(name).props.numberOfLines as number | undefined;
+  };
+
+  it.each(['Stol 106-107', 'Stol 49-50 taxminiy', 'Stol raqamsiz 13-kamera'])('«%s» goes on to the next lines, a line for every word', async (name) => {
+    expect(await show(name, true)).toBeGreaterThan(name.split(' ').length);
+  });
+
+  it('a short name keeps its one big line', async () => {
+    expect(await show('Stol 7', true)).toBe(1);
+    expect(await show('Stol 14-1', true)).toBe(1);
+  });
+
+  it('changes nothing outside plain mode (Namuna)', async () => {
+    expect(await show('Stol raqamsiz 13-kamera', false)).toBe(1);
+  });
+});
+
+describe('the PIN pad', () => {
+  const pad = () => render(<PinPad length={4} busy={false} onDigit={() => undefined} onDelete={() => undefined} onSubmit={() => undefined} />);
+
+  it('has three keys in a row, as on a phone: 1 2 3 / 4 5 6 / 7 8 9 / ⌫ 0 ✓ (PM 2026-12-26: it was four)', async () => {
+    await pad();
+    const labels = screen.getAllByRole('button').map((key) => key.props.accessibilityLabel);
+    expect(labels).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'delete', '0', 'OK']);
+    // Each row is a box of its own: the width of the phone can never put a fourth key into it.
+    const rowOf = (label: string) => screen.getByLabelText(label).parent;
+    for (const row of [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['delete', '0', 'OK']]) {
+      expect(new Set(row.map(rowOf)).size).toBe(1);
+      expect(rowOf(row[0]!)?.children).toHaveLength(3);
+    }
+  });
+
+  it('keeps a digit inside its key at the largest text of the phone', async () => {
+    await pad();
+    expect(screen.getByText('5').props.maxFontSizeMultiplier).toBe(PLAIN_MAX_FONT_SCALE);
   });
 });

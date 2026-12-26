@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { authActionOf } from './auth-errors';
 import { ApiError } from './http';
-import { LiveProvider } from './live';
+import { LiveProvider, useLive } from './live';
 import { EMPTY, type Saved } from './session-store';
 
 /**
@@ -122,6 +122,103 @@ describe('one poll at a time', () => {
       await jest.advanceTimersByTimeAsync(2100);
     });
     expect(changes).toHaveBeenCalledTimes(2);
+    client.clear();
+  });
+});
+
+/**
+ * A manager or director on a given PIN gets 403 on every request until the new PIN is set. The kassa did answer, so
+ * the page behind the PIN sheet must not say «Aloqa yoʻq. Restoran Wi-Fiʼsini tekshiring» (seen 2026-12-26).
+ */
+describe('while a new PIN is asked for', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const Online = ({ seen }: { seen: boolean[] }) => {
+    seen.push(useLive().online);
+    return null;
+  };
+  function Restricted({ changes, seen }: { changes: FakeSession['api']['changes']; seen: boolean[] }) {
+    const [saved, setSaved] = useState<Saved>({ ...signedIn, staff: { id: 'stf-2', name: 'Bekzod', role: 'manager', pin_initial: true } });
+    const handleAuthError = useCallback(
+      (error: unknown) => {
+        if (authActionOf(error, saved) === 'pinRequired') setSaved((s) => ({ ...s, staff: s.staff ? { ...s.staff, must_change_pin: true } : null }));
+      },
+      [saved],
+    );
+    return (
+      <mockSessionContext.Provider value={{ api: { changes }, saved, handleAuthError }}>
+        <LiveProvider intervalMs={2000}>
+          <Online seen={seen} />
+        </LiveProvider>
+      </mockSessionContext.Provider>
+    );
+  }
+
+  it('asks once, then waits for the new PIN and never calls it a lost connection', async () => {
+    const changes = jest.fn(async () => {
+      throw new ApiError(403, { error: { code: 'pin_change_required', message: 'Avval yangi PIN-kod oʻrnating' } });
+    });
+    const seen: boolean[] = [];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await render(
+      <QueryClientProvider client={client}>
+        <Restricted changes={changes} seen={seen} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    expect(changes).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000);
+    });
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(seen).not.toContain(false);
+    client.clear();
+  });
+});
+
+/** 2026-12-26, simulator: signed out with the kassa off, the kassa back and found again — the strip still said «Aloqa yoʻq». */
+describe('signed out while the connection was lost', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('says nothing about the connection once nobody asks the kassa any more', async () => {
+    const changes = jest.fn(async () => {
+      throw new Error('network');
+    });
+    const seen: boolean[] = [];
+    const Online = () => {
+      seen.push(useLive().online);
+      return null;
+    };
+    const Phone = ({ saved }: { saved: Saved }) => (
+      <mockSessionContext.Provider value={{ api: { changes }, saved, handleAuthError: () => undefined }}>
+        <LiveProvider intervalMs={2000}>
+          <Online />
+        </LiveProvider>
+      </mockSessionContext.Provider>
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrap = (saved: Saved) => (
+      <QueryClientProvider client={client}>
+        <Phone saved={saved} />
+      </QueryClientProvider>
+    );
+    const screen = await render(wrap(signedIn));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(5000);
+    });
+    expect(seen.at(-1)).toBe(false);
+
+    await screen.rerender(wrap({ ...signedIn, staffToken: null, staff: null, mode: null }));
+    expect(seen.at(-1)).toBe(true);
+
+    const beforeTheNextPerson = seen.length;
+    await screen.rerender(wrap({ ...signedIn, staffToken: 'tok-2' }));
+    expect(seen.length).toBeGreaterThan(beforeTheNextPerson);
+    expect(seen.slice(beforeTheNextPerson)).not.toContain(false);
     client.clear();
   });
 });

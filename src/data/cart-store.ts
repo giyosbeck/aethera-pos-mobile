@@ -35,6 +35,20 @@ const hasUnsent = () => [...carts.values()].some((cart) => cart.lines.length > 0
 /** Some order has picked dishes that have not gone to the kitchen yet. */
 export const useUnsentCart = () => useSyncExternalStore(subscribe, hasUnsent);
 
+const allCarts = () => carts;
+
+/** The orders with picked dishes that were not sent. A bron being picked is not one: its key says «bron» (`bron.ts`). */
+export function useUnsentOrders(): string[] {
+  const all = useSyncExternalStore(subscribe, allCarts);
+  return [...all].filter(([id, cart]) => cart.lines.length > 0 && !id.startsWith('bron')).map(([id]) => id);
+}
+
+/** The bill has ended: what was picked for it can never be sent. */
+export function dropCart(orderId: string): void {
+  carts = new Map([...carts].filter(([id]) => id !== orderId));
+  emit();
+}
+
 export function useCart(orderId: string) {
   const cart = useSyncExternalStore(subscribe, () => cartOf(orderId));
   return {

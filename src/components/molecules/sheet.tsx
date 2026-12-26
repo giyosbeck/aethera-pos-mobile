@@ -7,6 +7,7 @@ import { Pressable } from '@/components/atoms/pressable';
 import { Box, Row } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
 import { spacing } from '@/theme';
+import { useTap } from '@/theme/plain';
 
 export type SheetProps = {
   visible: boolean;
@@ -23,6 +24,7 @@ export type SheetProps = {
 /** Tier 2: a bottom sheet for a secondary job (open table, pick portion, cart, void reason) without leaving the screen. */
 export function Sheet({ visible, title, onClose, children, footer, scrollKey, dismissable = true }: SheetProps) {
   const insets = useSafeAreaInsets();
+  const tap = useTap();
   // Android can drop the native dialog on the back / Esc key even when `visible` stays true (seen 2026-12-20 on the
   // mandatory PIN change): a sheet that must not close mounts its Modal again, so it is back at once.
   const [shown, setShown] = useState(0);
@@ -46,7 +48,7 @@ export function Sheet({ visible, title, onClose, children, footer, scrollKey, di
                 accessibilityRole="button"
                 accessibilityLabel="close"
                 onPress={onClose}
-                className="h-tap w-tap items-center justify-center rounded-full bg-surface-sunken"
+                className={`${tap.square} items-center justify-center rounded-full bg-surface-sunken`}
               >
                 <Icon name="close" size="md" />
               </Pressable>

@@ -13,6 +13,9 @@ export function filterMenu(categories: Category[], categoryId: string | null, qu
     .filter((item) => q === '' || fold(item.name_uz).includes(q) || fold(item.name_ru).includes(q));
 }
 
+/** The kassa answered, and no dish can be shown (its menu is not entered yet). Not known yet, or no answer = false. */
+export const isMenuEmpty = (menu: Menu | undefined) => menu !== undefined && filterMenu(menu.categories, null, '').length === 0;
+
 /** Kassa 0.1.3+ sends `stopped` on every dish; 0.1.2 has no stop-list (no field, no endpoint). */
 export const hasStopList = (menu: Menu) => menu.categories.some((c) => c.items.some((i) => typeof i.stopped === 'boolean'));
 

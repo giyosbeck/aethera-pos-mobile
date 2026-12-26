@@ -7,10 +7,10 @@ import { Linking } from 'react-native';
 import { Badge } from '@/components/atoms/badge';
 import { Button } from '@/components/atoms/button';
 import { Chip, IconButton } from '@/components/atoms/controls';
-import { Input } from '@/components/atoms/input';
 import { DeletedStaffList, PhoneClashRestore, StaffDeleteButton, StaffRemovalSheet, StaffViewChips } from '@/components/domain/staff-delete';
 import { Banner } from '@/components/molecules/banner';
 import { Card, ChipRow } from '@/components/molecules/basics';
+import { Field } from '@/components/molecules/field';
 import { Sheet } from '@/components/molecules/sheet';
 import { Row } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
@@ -20,12 +20,13 @@ import type { Role, StaffRow } from '@/data/contract';
 import { isApiError } from '@/data/http';
 import { isRemote } from '@/data/endpoint';
 import { useSession } from '@/data/session';
-import { defaultPin, firstPin, manageableRoles, pinFromBytes, staffBody, staffPhoneOk, type FirstPin, type StaffDraft } from '@/data/staff';
+import { defaultPin, firstPin, manageableRoles, offeredRoles, pinFromBytes, staffBody, staffPhoneOk, type FirstPin, type StaffDraft } from '@/data/staff';
 import { useStaffRemoval, visibleStaff } from '@/data/staff-removal';
 import { useStations } from '@/data/stations';
-import { useRoleLadder } from '@/data/version';
+import { useFeaturesOff, useRoleLadder } from '@/data/version';
 import { personRole, roleLabel, useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 
 type Draft = StaffDraft;
 const blank = (role: Role): Draft => ({ id: null, name: '', role, station: null, pin: '', active: true, phone: '' });
@@ -36,12 +37,16 @@ const blank = (role: Role): Draft => ({ id: null, name: '', role, station: null,
  */
 export default function StaffScreen() {
   const { t } = useT();
+  const plain = usePlain();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { api, saved } = useSession();
   const stations = useStations();
   const ladder = useRoleLadder();
   const roles = manageableRoles(saved.staff, ladder);
+  // Cook and cashier leave the form where the restaurant switched them off; everyone listed stays editable (`roles`).
+  const off = useFeaturesOff();
+  const offered = offeredRoles(roles, off);
   const roleName = (role: Role) => roleLabel(t, role);
 
   const list = useQuery({ queryKey: keys.staff, queryFn: api.staff, retry: false, enabled: roles.length > 0 });
@@ -82,13 +87,32 @@ export default function StaffScreen() {
   const phonePin = draft === null ? null : defaultPin(draft);
   const pinOk = draft !== null && (draft.pin.trim() === '' ? firstPin(draft, () => '') !== null : /^\d{4,8}$/.test(draft.pin.trim()));
   const phoneOk = draft === null || staffPhoneOk(draft.phone);
+  // Plain mode: people sign in with their phone number, so a new person needs one; their first PIN is made from it. A PIN
+  // is typed only to replace one, or when the kassa says that one is taken.
+  const isNew = draft !== null && draft.id === null;
+  const pinTaken = isApiError(save.error, 'pin_taken');
+  const madeFromPhone = plain && isNew && pinTaken && save.variables?.first.from === 'phone';
+  // Two phones with the same last four digits: nobody typed that PIN, so the sheet says where it came from and asks for
+  // another one, until it is typed or the number is corrected.
+  const phoneClash = madeFromPhone && save.variables?.d.phone === draft.phone;
+  const saveError = madeFromPhone && !phoneClash ? null : save.error;
+  const askPin = !plain || !isNew || draft.pin !== '' || (pinTaken && !madeFromPhone) || phoneClash;
+  const pinMissing = phoneClash && draft.pin.trim() === '';
+  const phoneMissing = plain && isNew && draft.phone.trim() === '';
+  // «Ishlayapti / Ishlamayapti» repeats «Oʻchirish» where the kassa has it: shown only for someone already switched off.
+  const wasOff = list.data?.staff.some((row) => row.id === draft?.id && !row.active) === true;
+  const askActive = !self && (!plain || (!isNew && (wasOff || !removal.supported)));
+  const roleChoices = offeredRoles(roles, off, draft?.id ? (list.data?.staff.find((row) => row.id === draft.id)?.role ?? null) : null);
+  const add = () => open(blank(offered[0] ?? 'waiter'));
+  const canAdd = roles.length > 0 && list.data !== undefined;
   const rows = visibleStaff(list.data?.staff ?? [], removal.view);
 
   return (
     <Screen
       title={t('staff.title')}
       onBack={() => router.back()}
-      actions={roles.length > 0 && list.data ? <IconButton icon="add" label={t('staff.add')} onPress={() => open(blank(roles[0] ?? 'waiter'))} /> : null}
+      actions={canAdd && !plain ? <IconButton icon="add" label={t('staff.add')} onPress={add} /> : null}
+      footer={canAdd && plain && removal.view === 'current' ? <Button title={t('staff.add')} icon="add" size="lg" onPress={add} block /> : undefined}
     >
       {isApiError(list.error) && list.error.status === 404 ? <Banner tone="warning" message={t('staff.unsupported')} /> : null}
       {list.error && !(isApiError(list.error) && list.error.status === 404) ? <Banner tone="danger" message={messageOf(list.error, t)} /> : null}
@@ -102,7 +126,7 @@ export default function StaffScreen() {
       ) : null}
       {saved.staff?.role === 'manager' ? (
         <Text variant="footnote" tone="muted">
-          {t(ladder >= 2 ? 'staff.managerHint2' : 'staff.managerHint')}
+          {t(off && !offered.includes('cook') && !offered.includes('cashier') ? 'staff.managerHint3' : ladder >= 2 ? 'staff.managerHint2' : 'staff.managerHint')}
         </Text>
       ) : null}
       <StaffViewChips removal={removal} />
@@ -114,7 +138,7 @@ export default function StaffScreen() {
             <Text variant="headline" strike={!row.active} shrink className="flex-1">
               {row.name}
             </Text>
-            {row.telegram ? <Badge label="Telegram" tone="accent" /> : null}
+            {row.telegram && !plain ? <Badge label="Telegram" tone="accent" /> : null}
           </Row>
           <Text variant="footnote" tone="muted">
             {[personRole(t, row), row.station ? stations.nameOf(row.station) : null, row.active ? null : t('staff.inactive')].filter(Boolean).join(' · ')}
@@ -126,26 +150,33 @@ export default function StaffScreen() {
         visible={draft !== null}
         title={draft?.id ? t('staff.edit') : t('staff.add')}
         onClose={() => setDraft(null)}
+        // Plain mode: a refused save starts the sheet at the top again, where the reason is, and the keyboard goes away.
+        scrollKey={plain && save.error ? String(save.submittedAt) : 'form'}
         footer={
           <Button
             title={t('staff.save')}
             block
-            disabled={!draft || draft.name.trim() === '' || !pinOk || !phoneOk}
+            disabled={!draft || draft.name.trim() === '' || !pinOk || !phoneOk || phoneMissing || pinMissing}
             loading={save.isPending}
             onPress={() => draft && submit(draft)}
           />
         }
       >
-        {save.error ? <Banner tone="danger" message={messageOf(save.error, t)} /> : null}
+        {saveError ? <Banner tone="danger" message={phoneClash ? t('staff.pinPhoneTaken') : messageOf(saveError, t)} /> : null}
         <PhoneClashRestore error={save.error} removal={removal} />
-        <Input accessibilityLabel={t('staff.name')} placeholder={t('staff.name')} value={draft?.name ?? ''} onChangeText={(name) => set({ name })} />
-        {self ? null : (
+        {plain && isNew ? (
+          <Text variant="body" tone="muted">
+            {t('staff.newHint')}
+          </Text>
+        ) : null}
+        <Field label={t('staff.name')} value={draft?.name ?? ''} onChangeText={(name) => set({ name })} />
+        {self || (plain && roleChoices.length === 1) ? null : (
           <>
             <Text variant="section" tone="muted">
               {t('staff.role')}
             </Text>
             <ChipRow>
-              {roles.map((role) => (
+              {roleChoices.map((role) => (
                 <Chip key={role} label={roleName(role)} selected={draft?.role === role} onPress={() => set({ role })} />
               ))}
             </ChipRow>
@@ -164,18 +195,20 @@ export default function StaffScreen() {
             </ChipRow>
           </>
         ) : null}
-        <Input
-          accessibilityLabel={draft?.id ? t('staff.pinKeep') : t('staff.pinAuto')}
-          placeholder={draft?.id ? t('staff.pinKeep') : t('staff.pinAuto')}
-          keyboardType="number-pad"
-          maxLength={8}
-          secureTextEntry
-          value={draft?.pin ?? ''}
-          onChangeText={(pin) => set({ pin: pin.replace(/\D/g, '') })}
-        />
-        <Input
-          accessibilityLabel={t('staff.phone')}
-          placeholder={t('staff.phone')}
+        {askPin ? (
+          <Field
+            label={draft?.id ? t('staff.pinKeep') : t(plain ? 'staff.pinNew' : 'staff.pinAuto')}
+            keyboardType="number-pad"
+            maxLength={8}
+            // Plain mode: a new person's PIN is told to them, so the manager must be able to read it.
+            secureTextEntry={!(plain && isNew)}
+            value={draft?.pin ?? ''}
+            onChangeText={(pin) => set({ pin: pin.replace(/\D/g, '') })}
+          />
+        ) : null}
+        <Field
+          label={t(plain && !isNew ? 'staff.phoneKeep' : 'staff.phone')}
+          example="90 123 45 67"
           keyboardType="phone-pad"
           maxLength={20}
           invalid={!phoneOk}
@@ -187,19 +220,19 @@ export default function StaffScreen() {
             {t('staff.phoneBad')}
           </Text>
         )}
-        {phonePin ? (
+        {phonePin && !phoneClash ? (
           <Text variant="callout" tone="muted">
             {t('staff.pinFromPhone', { pin: phonePin })}
           </Text>
         ) : null}
-        {self ? null : (
+        {!askActive ? null : (
           <ChipRow>
             <Chip label={t('staff.active')} selected={draft?.active === true} onPress={() => set({ active: true })} />
             <Chip label={t('staff.inactive')} selected={draft?.active === false} onPress={() => set({ active: false })} />
           </ChipRow>
         )}
         {/* The Telegram link route is never relayed to a remote session (contract): only on the restaurant Wi-Fi. */}
-        {draft?.id && !isRemote(saved) ? (
+        {draft?.id && !isRemote(saved) && !plain ? (
           <>
             <Button title={t('staff.link')} icon="send" variant="secondary" loading={link.isPending} onPress={() => draft.id && link.mutate(draft.id)} />
             {link.error ? <Banner tone="danger" message={messageOf(link.error, t)} /> : null}

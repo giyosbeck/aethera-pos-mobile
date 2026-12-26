@@ -1,5 +1,6 @@
 import { Row } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
+import { useTap } from '@/theme/plain';
 
 import { Icon, type IconName } from './icon';
 import { Pressable } from './pressable';
@@ -8,12 +9,13 @@ export type ChipProps = { label: string; selected?: boolean; onPress: () => void
 
 /** Tier 1: one filter / tab pill (menu categories, kitchen stations, hall zones). */
 export function Chip({ label, selected, onPress, large, icon }: ChipProps) {
+  const tap = useTap();
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: Boolean(selected) }}
       onPress={onPress}
-      className={`items-center justify-center rounded-full px-lg ${large ? 'min-h-kitchen-button px-xl' : 'min-h-tap'} ${
+      className={`items-center justify-center rounded-full px-lg ${large ? 'min-h-kitchen-button px-xl' : tap.min} ${
         selected ? 'bg-accent' : 'bg-surface-sunken'
       }`}
     >
@@ -70,12 +72,13 @@ export type IconButtonProps = { icon: IconName; label: string; onPress: () => vo
 
 /** Tier 1: a 44-point glyph button with an optional count bubble (ready dishes). */
 export function IconButton({ icon, label, onPress, badge }: IconButtonProps) {
+  const tap = useTap();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="h-tap min-w-tap flex-row items-center justify-center gap-xs rounded-full bg-surface-sunken px-sm"
+      className={`${tap.high} flex-row items-center justify-center gap-xs rounded-full bg-surface-sunken px-sm`}
     >
       <Icon name={icon} size="md" />
       {badge ? (

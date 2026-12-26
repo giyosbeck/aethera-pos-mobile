@@ -2,6 +2,7 @@ import { Platform, StyleSheet, TextInput, type TextInputProps } from 'react-nati
 
 import { Text } from '@/components/primitives/text';
 import { useTheme } from '@/theme';
+import { PLAIN_MAX_FONT_SCALE, usePlain } from '@/theme/plain';
 
 import { Icon } from './icon';
 import { Pressable } from './pressable';
@@ -22,6 +23,7 @@ export type InputProps = Omit<TextInputProps, 'style' | 'placeholderTextColor'> 
  */
 export function Input({ large, invalid, bare, multiline, ...rest }: InputProps) {
   const { colors, scheme } = useTheme();
+  const plain = usePlain();
   return (
     <TextInput
       multiline={multiline}
@@ -38,6 +40,7 @@ export function Input({ large, invalid, bare, multiline, ...rest }: InputProps) 
       ].join(' ')}
       style={styles.curve}
       textAlignVertical={multiline ? 'top' : 'center'}
+      maxFontSizeMultiplier={plain ? PLAIN_MAX_FONT_SCALE : undefined}
       {...rest}
     />
   );

@@ -12,10 +12,12 @@ import { isApiError } from '@/data/http';
 import { useSession } from '@/data/session';
 import { useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 
 /** Staff PIN: 4–8 digits on a big pad, sent with ✓; the role comes back from the kassa. */
 export default function LoginScreen() {
   const { t } = useT();
+  const plain = usePlain();
   const { api, login, saved, forgetServer } = useSession();
   // Telegram codes (kassa 0.1.5): offered when the kassa has a bot and someone is linked; older kassas say 404.
   const loginStaff = useQuery({ queryKey: keys.loginStaff, queryFn: api.loginStaff, retry: false, staleTime: 60_000 });
@@ -56,10 +58,10 @@ export default function LoginScreen() {
         </Text>
       ) : null}
       <PinPad length={pin.length} busy={busy} onDigit={onDigit} onDelete={() => setPin(pin.slice(0, -1))} onSubmit={onSubmit} />
-      {linked.length > 0 ? <Button title={t('login.telegram')} icon="send" variant="secondary" onPress={() => setTelegram(true)} /> : null}
+      {linked.length > 0 && !plain ? <Button title={t('login.telegram')} icon="send" variant="secondary" onPress={() => setTelegram(true)} /> : null}
       {/* One phone paired once per role left stale entries in the kassa's «Qurilmalar» (Namuna 2026-12-10). */}
       <Text variant="footnote" tone="muted" align="center">
-        {t('login.roleHint')}
+        {t(plain ? 'signin.pinHelp' : 'login.roleHint')}
       </Text>
       <Button title={t('login.otherServer')} variant="ghost" onPress={forgetServer} />
       <TelegramLogin visible={telegram} people={linked} onClose={() => setTelegram(false)} />

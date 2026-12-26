@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { Chip } from '@/components/atoms/controls';
 import { KitchenCard } from '@/components/domain/kitchen-card';
@@ -17,6 +17,7 @@ import { kitchenActions, type KitchenAction } from '@/data/hub';
 import { activeStations, inStations, markReady, toggleStation, toTickets } from '@/data/kitchen';
 import { hasStopList } from '@/data/menu';
 import { useSession } from '@/data/session';
+import { modeForRole } from '@/data/session-store';
 import { useSalesSupported } from '@/data/sales';
 import { useStations } from '@/data/stations';
 import { useFeaturesOff } from '@/data/version';
@@ -36,7 +37,7 @@ export default function KitchenScreen() {
   const { t } = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { api, saved, setKitchenStations } = useSession();
+  const { api, saved, setMode, setKitchenStations } = useSession();
   const own = saved.staff?.station ?? null;
   const chosen = activeStations(saved.staff, saved.kitchenStations);
   useNewOrderSound(chosen);
@@ -45,6 +46,12 @@ export default function KitchenScreen() {
   const sales = useSalesSupported();
   const batches = useBatchesSupported(canBatch(saved.staff));
   const off = useFeaturesOff();
+  // The restaurant switched the kitchen screen off: a manager's phone that was left on it goes back to the hub. A cook
+  // stays: this is his only screen.
+  const sendBack = off?.has('kitchen') === true && saved.staff !== null && modeForRole(saved.staff.role) === null;
+  useEffect(() => {
+    if (sendBack) void setMode(null);
+  }, [sendBack, setMode]);
   const menu = useQuery({ queryKey: keys.menu, queryFn: api.menu, staleTime: 60_000 });
   const queue = useQuery({ queryKey: keys.queue('all'), queryFn: () => api.queue('all'), refetchInterval: QUEUE_REFRESH_MS });
   const tickets = useMemo(

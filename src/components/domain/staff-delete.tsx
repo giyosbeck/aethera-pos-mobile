@@ -9,11 +9,14 @@ import { stamp } from '@/data/ombor';
 import { deletedPhoneOwner, type StaffRemoval } from '@/data/staff-removal';
 import { roleLabel, useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 
 /** Tier 3: «Xodimlar» / «Oʻchirilganlar (N)» chips over the staff list; nothing on a kassa without soft delete. */
 export function StaffViewChips({ removal }: { removal: StaffRemoval }) {
   const { t } = useT();
-  if (!removal.supported) return null;
+  const plain = usePlain();
+  // Plain mode: no button to an empty page. It comes with the first deleted person.
+  if (!removal.supported || (plain && removal.deleted.length === 0 && removal.view === 'current')) return null;
   return (
     <ChipRow>
       <Chip label={t('staff.viewCurrent')} selected={removal.view === 'current'} onPress={() => removal.setView('current')} />

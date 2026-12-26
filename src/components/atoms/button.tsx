@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet } from 'react-native';
 import { Row } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
 import { useTheme, type TextTone } from '@/theme';
+import { usePlain } from '@/theme/plain';
 
 import { Icon, toneColor, type IconName } from './icon';
 import { Pressable } from './pressable';
@@ -54,6 +55,9 @@ export function Button({
   title, onPress, variant = 'primary', size = 'md', icon, loading, disabled, block, accessibilityLabel, testID,
 }: ButtonProps) {
   const { colors } = useTheme();
+  const plain = usePlain();
+  // Plain mode has no small buttons: every one is the 52-point control.
+  const height = SIZE[size === 'sm' && plain ? 'md' : size];
   const ink = INK[variant];
   return (
     <Pressable
@@ -64,12 +68,19 @@ export function Button({
       disabled={disabled || loading}
       onPress={onPress}
       feedback={variant === 'primary' ? 'light' : 'selection'}
-      className={`items-center justify-center rounded-md ${FILL[variant]} ${SIZE[size]} ${block ? 'self-stretch' : ''}`}
+      className={`items-center justify-center rounded-md ${FILL[variant]} ${height} ${block ? 'self-stretch' : ''}`}
       style={styles.curve}
     >
       <Row gap="sm" justify="center">
         {loading ? <ActivityIndicator color={toneColor(colors, ink)} /> : icon ? <Icon name={icon} size={size === 'kitchen' ? 'lg' : 'sm'} tone={ink} /> : null}
-        <Text variant={size === 'kitchen' ? 'kitchen-body' : size === 'sm' ? 'subhead' : 'headline'} tone={ink} numberOfLines={2} align="center">
+        <Text
+          variant={size === 'kitchen' ? 'kitchen-body' : size === 'sm' ? 'subhead' : 'headline'}
+          tone={ink}
+          numberOfLines={2}
+          align="center"
+          // Plain mode: a long label at a large text size gives way to its glyph instead of pushing it to the edge.
+          className={plain ? 'shrink' : undefined}
+        >
           {title}
         </Text>
       </Row>

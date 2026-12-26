@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { OFFLINE_SLEEP_MS, keepaliveTask, useKeepalive, wantsKeepalive } from './keepalive';
+import { OFFLINE_SLEEP_MS, SETTLE_MS, keepaliveTask, useKeepalive, wantsKeepalive } from './keepalive';
 import { EMPTY, type Saved } from './session-store';
 
 /**
@@ -44,8 +44,8 @@ describe('who keeps the feed alive in the background', () => {
 type Native = { start: jest.Mock; stop: jest.Mock };
 const texts = { title: 'Aethera POS ishlayapti', body: 'Ilovani yopmang', stopped: 'Kassa bilan aloqa yoʻq' };
 
-function Probe({ want, online }: { want: boolean; online: boolean }) {
-  useKeepalive(want, online, texts);
+function Probe({ want, online, body = texts.body }: { want: boolean; online: boolean; body?: string }) {
+  useKeepalive(want, online, { ...texts, body });
   return null;
 }
 
@@ -53,6 +53,7 @@ describe('the background service follows the session', () => {
   let native: Native;
   let onChange: ((state: AppStateStatus) => void) | null;
   beforeEach(() => {
+    jest.useFakeTimers();
     native = { start: jest.fn(() => true), stop: jest.fn() };
     jest.mocked(requireOptionalNativeModule).mockReturnValue(native);
     onChange = null;
@@ -62,7 +63,11 @@ describe('the background service follows the session', () => {
     });
     Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.runOnlyPendingTimers(); // a stop still waiting belongs to this test, not to the next one
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
 
   it('starts on sign-in and again each time the app comes to the front (Android refuses a start from the background)', async () => {
     await render(<Probe want online />);
@@ -78,12 +83,14 @@ describe('the background service follows the session', () => {
     onChange?.('active');
     expect(native.start).toHaveBeenLastCalledWith(texts.title, texts.body, false);
     await screen.rerender(<Probe want={false} online />);
+    jest.advanceTimersByTime(SETTLE_MS);
     await expect(task).resolves.toBeUndefined();
   });
 
   it('stops on sign-out (or a deleted person), and ends the headless task so JS timers pause again', async () => {
     const task = keepaliveTask();
     const screen = await render(<Probe want online />);
+    jest.advanceTimersByTime(SETTLE_MS);
     await screen.rerender(<Probe want={false} online />);
     expect(native.stop).toHaveBeenCalled();
     await expect(task).resolves.toBeUndefined();
@@ -95,7 +102,43 @@ describe('the background service follows the session', () => {
     await expect(first).resolves.toBeUndefined();
     const screen = await render(<Probe want online />);
     await screen.rerender(<Probe want={false} online />);
+    jest.advanceTimersByTime(SETTLE_MS);
     await expect(second).resolves.toBeUndefined();
+  });
+
+  // Seen 2026-12-26 on Android 16: the app died on 4 of 8 cold starts (ForegroundServiceDidNotStartInTimeException).
+  // The language and the plain words are read from the phone after the first render; the new words stopped the service
+  // and started it again within milliseconds, and Android kills an app that stops a service before it has come up.
+  it('new words (language, plain mode) only refresh the notification: the service is never stopped for them', async () => {
+    const screen = await render(<Probe want online />);
+    await screen.rerender(<Probe want online body="Stol xabarlari keladi" />);
+    jest.advanceTimersByTime(SETTLE_MS);
+    expect(native.start).toHaveBeenLastCalledWith(texts.title, 'Stol xabarlari keladi', expect.any(Boolean));
+    expect(native.stop).not.toHaveBeenCalled();
+    onChange?.('active'); // and the next return to the app keeps them
+    expect(native.start).toHaveBeenLastCalledWith(texts.title, 'Stol xabarlari keladi', expect.any(Boolean));
+  });
+
+  it('a sign-out right after the start waits until the service is up; ending its task would stop it too', async () => {
+    const screen = await render(<Probe want online />);
+    const ended = jest.fn();
+    void keepaliveTask().then(ended);
+    await screen.rerender(<Probe want={false} online />);
+    await jest.advanceTimersByTimeAsync(SETTLE_MS - 1);
+    expect(native.stop).not.toHaveBeenCalled();
+    expect(ended).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(native.stop).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalled();
+  });
+
+  it('the next person signing in meanwhile keeps the service: the waiting stop is forgotten', async () => {
+    const screen = await render(<Probe want online />);
+    await screen.rerender(<Probe want={false} online />);
+    jest.advanceTimersByTime(SETTLE_MS / 2);
+    await screen.rerender(<Probe want online />);
+    jest.advanceTimersByTime(SETTLE_MS * 2);
+    expect(native.stop).not.toHaveBeenCalled();
   });
 
   it('an APK without the module (1.0.3 and older, OTA JS) changes nothing and does not throw', async () => {

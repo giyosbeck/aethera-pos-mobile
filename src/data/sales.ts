@@ -1,5 +1,6 @@
 import type { Staff } from './contract';
 import { useSupported } from './support';
+import { useSection } from './version';
 
 /**
  * «Sotuv» (kassa 0.1.5): the till, the manager and the director. Not cooks (owner 2026-12-10: «sotuv kerak emas, faqat
@@ -37,5 +38,11 @@ export const clock = (iso: string) => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-/** «Sotuv» entries show only when the kassa answers `/v1/station-stock` (0.1.5+); older ones say 404. */
-export const useSalesSupported = (): boolean => useSupported('sales');
+/**
+ * «Sotuv» entries show only when the kassa answers `/v1/station-stock` (0.1.5+; older ones say 404) and the restaurant
+ * did not switch it off (`sales`).
+ */
+export function useSalesSupported(): boolean {
+  const on = useSection('sales');
+  return useSupported('sales', on) && on;
+}

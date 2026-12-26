@@ -35,9 +35,12 @@ export const MENU_DEVICE_SINCE = '0.1.17';
  */
 export function useKassaAtLeast(min: string): boolean | undefined {
   const health = useHealth();
-  if (health.isPending) return undefined;
+  // `isFetched`, not `isPending`: a retry after a failed answer is pending again, and the order's buttons would blink.
+  if (!health.isFetched) return undefined;
   return kassaAtLeast(health.data?.version, min);
 }
+
+const HEALTH_RETRY_MS = 10_000;
 
 function useHealth() {
   const { api, saved } = useSession();
@@ -47,8 +50,23 @@ function useHealth() {
     retry: false,
     staleTime: 5 * 60_000,
     gcTime: Infinity,
+    // No answer yet (the Wi-Fi is still coming up) keeps the switchable sections hidden, so ask again soon.
+    refetchInterval: (query) => (query.state.data === undefined ? HEALTH_RETRY_MS : false),
   });
 }
+
+/**
+ * Sections a restaurant can switch off (kassa setting `features_off`), so each client gets only what it bought. Added
+ * 2026-12-25 for Sinov (owner: «stol kontroli va ofitsiant kontroli», orders inside the waiter's screens):
+ * `purchases` = «Zakupka» with its ombor tab, `batches` = «Zagotovka» with its spisat tab, `sales` = «Sotuv»,
+ * `kitchen` = «Oshxona ekrani» and the cook role, `cashier` = the cashier role, `stoplist`, `bron`, `report` = the
+ * «Hisobot» tab, `bills` = «Tushum» and «Otkaz». iiko does all of these there; taking a name out of the setting brings
+ * its section back. `pairing` is read by the sign-in screen (`discover.ts`).
+ */
+export type Section = 'purchases' | 'batches' | 'calls' | 'ratings' | 'sales' | 'kitchen' | 'cashier' | 'stoplist' | 'bron' | 'report' | 'bills';
+
+/** Shown only once the kassa said it is not off: `undefined` = not known yet → hidden, so nothing vanishes under a finger. */
+export const switchedOn = (off: ReadonlySet<string> | undefined, section: Section) => off !== undefined && !off.has(section);
 
 /** The features this restaurant switched off (kassa setting `features_off`); an older kassa or no answer = none. */
 export const featuresOff = (health: Health | undefined): ReadonlySet<string> => new Set(health?.features_off ?? []);
@@ -59,13 +77,19 @@ export const featuresOff = (health: Health | undefined): ReadonlySet<string> => 
  */
 export function useFeaturesOff(): ReadonlySet<string> | undefined {
   const health = useHealth();
-  return health.isPending ? undefined : featuresOff(health.data);
+  return health.data === undefined ? undefined : featuresOff(health.data);
 }
+
+/** {@link switchedOn} of the paired kassa: the one gate every entry point and the screen itself use. */
+export const useSection = (section: Section): boolean => switchedOn(useFeaturesOff(), section);
 
 /** The kassa's staff ladder (`role_ladder`, 2 since 2026-12-20); 1 = the older rules, also until it answers. */
 export function useRoleLadder(): number {
   return useHealth().data?.role_ladder ?? 1;
 }
+
+/** «Stol boʻshadi»: this restaurant has no kassa screen, so the phone frees a table (health `free_table`). */
+export const useFreeTable = (): boolean => useHealth().data?.free_table === true;
 
 /**
  * Staff soft delete (health `staff_delete`, migration v20): «Oʻchirish», «Oʻchirilganlar», «Qayta tiklash». `undefined`
@@ -73,5 +97,8 @@ export function useRoleLadder(): number {
  */
 export function useStaffDelete(): boolean | undefined {
   const health = useHealth();
-  return health.isPending ? undefined : health.data?.staff_delete === true;
+  return health.isFetched ? health.data?.staff_delete === true : undefined;
 }
+
+/** The kassa sends pushes (`PUT /v1/push-token`, health `push`). False until it answers, and on an older one. */
+export const useKassaPushes = (): boolean => Boolean(useHealth().data?.push);

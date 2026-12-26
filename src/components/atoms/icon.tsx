@@ -1,7 +1,8 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { useWindowDimensions } from 'react-native';
 
 import { iconSizes, useTheme, type Colors, type IconSize, type TextTone } from '@/theme';
-
+import { PLAIN_MAX_FONT_SCALE, usePlain } from '@/theme/plain';
 
 /**
  * Every glyph in the app, by meaning: an SF Symbol on iOS, a Material Symbol on Android. One family per platform,
@@ -27,6 +28,7 @@ const GLYPHS = {
   cart: { ios: 'cart', android: 'shopping_cart' },
   send: { ios: 'paperplane', android: 'send' },
   bell: { ios: 'bell', android: 'notifications_active' },
+  bellOff: { ios: 'bell.slash', android: 'notifications_off' },
   timer: { ios: 'timer', android: 'timer' },
   calendar: { ios: 'calendar', android: 'event' },
   play: { ios: 'play.fill', android: 'play_arrow' },
@@ -73,10 +75,13 @@ export type IconProps = { name: IconName; size?: IconSize; tone?: TextTone };
 /** Tier 1: a decorative glyph (hidden from screen readers; the control around it carries the label). */
 export function Icon({ name, size = 'md', tone = 'default' }: IconProps) {
   const { colors } = useTheme();
+  // Plain mode: a glyph grows with the words beside it, up to the same limit.
+  const { fontScale } = useWindowDimensions();
+  const grow = usePlain() ? Math.min(Math.max(fontScale, 1), PLAIN_MAX_FONT_SCALE) : 1;
   return (
     <SymbolView
       name={GLYPHS[name]}
-      size={iconSizes[size]}
+      size={iconSizes[size] * grow}
       tintColor={toneColor(colors, tone)}
       resizeMode="scaleAspectFit"
       accessibilityElementsHidden

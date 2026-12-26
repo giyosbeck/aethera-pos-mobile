@@ -19,6 +19,7 @@ import { useSession } from '@/data/session';
 import { useUpdateInfo } from '@/data/updates';
 import { useT } from '@/i18n';
 import { messageOf, signInMessageOf } from '@/i18n/errors';
+import { usePlain, useSetPlain } from '@/theme/plain';
 
 type Search = { state: 'searching' } | { state: 'found'; kassa: Found } | { state: 'none' };
 
@@ -29,12 +30,19 @@ const hostOf = ({ host, port }: ServerAddress) => `${host}:${port}`;
  * itself (the last kassa first, then a scan). An older kassa (no `phone_login`, Namuna) → the pairing screen with its
  * address filled in. Pairing stays behind «Boshqa usul», which a restaurant can switch off (`pairing: false`: phone + PIN
  * only, owner 2026-12-20); it comes back when no kassa answers. The demo stays here.
+ *
+ * Plain mode (the kassa found says so, or this phone remembers it): phone, PIN and «Kirish» alone; every other way in
+ * waits behind one small link. A phone that has never met a kassa shows them all while it searches, as before: nobody
+ * knows yet whose phone it is, and the store reviewers' demo starts there.
  */
 export default function SignInScreen() {
   const { t, locale, setLocale } = useT();
   const router = useRouter();
   const { saved, phoneLogin, startDemo } = useSession();
   const update = useUpdateInfo();
+  const plain = usePlain();
+  const setPlain = useSetPlain();
+  const [others, setOthers] = useState(false);
   // Read once per search: the session changes on success and must not restart the scan on the way out.
   // A phone paired before `lastServer` existed still has its kassa in `server` (e.g. after a 401 `device_unknown`).
   const lastServer = useRef(saved.lastServer ?? saved.server);
@@ -51,6 +59,7 @@ export default function SignInScreen() {
     const cancel = new AbortController();
     void discoverWithRetry({ lastServer: lastServer.current, signal: cancel.signal }).then((kassa) => {
       if (cancel.signal.aborted) return;
+      if (kassa) setPlain(kassa.plain);
       // No kassa on this Wi-Fi. A phone that never found one is most likely the owner's, away from the restaurant → the
       // remote sign-in (it has a way back to this search). A phone that knows a kassa (staff; the kassa PC may be off)
       // keeps the «Kassa topilmadi» card with «Qayta qidirish»; «Masofadan kirish» stays one tap away under it.
@@ -62,7 +71,7 @@ export default function SignInScreen() {
       else router.replace({ pathname: '/pair', params: { host: hostOf(kassa.address) } });
     });
     return () => cancel.abort();
-  }, [attempt, router]);
+  }, [attempt, router, setPlain]);
 
   const retry = () => {
     leftForPair.current = false;
@@ -132,9 +141,11 @@ export default function SignInScreen() {
         </Row>
       }
     >
-      <Text variant="body" tone="muted">
-        {t('signin.subtitle')}
-      </Text>
+      {plain && search.state === 'none' ? null : (
+        <Text variant="body" tone="muted">
+          {t('signin.subtitle')}
+        </Text>
+      )}
       {error ? <Banner tone="danger" message={error} /> : null}
       {search.state === 'searching' ? <Banner tone="neutral" icon="search" message={t('signin.searching')} /> : null}
       {search.state === 'none' ? (
@@ -172,10 +183,15 @@ export default function SignInScreen() {
               />
             </Box>
           </Row>
+          {plain ? (
+            <Text variant="section" tone="muted">
+              {t('signin.pin')}
+            </Text>
+          ) : null}
           <Input
             large
             accessibilityLabel={t('signin.pin')}
-            placeholder={t('signin.pin')}
+            placeholder={plain ? undefined : t('signin.pin')}
             keyboardType="number-pad"
             secureTextEntry
             maxLength={PIN_MAX}
@@ -183,16 +199,27 @@ export default function SignInScreen() {
             onChangeText={(text) => setPin(text.replace(/\D/g, ''))}
           />
           <Button title={t('signin.submit')} size="lg" loading={busy} disabled={phone.trim() === '' || pin.length < PIN_MIN} onPress={() => void submit()} />
+          {plain ? (
+            <Text variant="body" tone="muted" align="center">
+              {t('signin.pinHelp')}
+            </Text>
+          ) : null}
         </Card>
       ) : null}
-      {search.state === 'found' && !search.kassa.pairing ? null : (
-        <Button title={t('signin.other')} variant="secondary" disabled={busy} onPress={toPair} />
+      {plain && !others ? (
+        <Button title={t('signin.other')} variant="ghost" size="sm" onPress={() => setOthers(true)} />
+      ) : (
+        <>
+          {search.state === 'found' && !search.kassa.pairing ? null : (
+            <Button title={t('signin.other')} variant="secondary" disabled={busy} onPress={toPair} />
+          )}
+          <Button title={t('remote.link')} icon="language" variant="secondary" disabled={busy} onPress={() => router.replace('/remote')} />
+          <Button title={t('connect.demo')} variant="tinted" disabled={busy} onPress={() => void demo()} />
+          <Text variant="caption" tone="faint" align="center">
+            v{update.runtime} · {update.channel || 'dev'} · {update.label}
+          </Text>
+        </>
       )}
-      <Button title={t('remote.link')} icon="language" variant="secondary" disabled={busy} onPress={() => router.replace('/remote')} />
-      <Button title={t('connect.demo')} variant="tinted" disabled={busy} onPress={() => void demo()} />
-      <Text variant="caption" tone="faint" align="center">
-        v{update.runtime} · {update.channel || 'dev'} · {update.label}
-      </Text>
     </Screen>
   );
 }

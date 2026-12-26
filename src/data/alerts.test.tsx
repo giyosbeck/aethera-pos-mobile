@@ -125,3 +125,23 @@ it.each([
   expect(schedule.mock.calls.every(([{ content, trigger }]) => content.sound === 'default' && trigger === null)).toBe(true);
   expect(Vibration.vibrate).toHaveBeenCalled();
 });
+
+/** Seen 2026-12-26: a manager's heads-up read «nvr1-ch17 · 6:48 kutmoqda». In plain mode it says what the push says. */
+it.each([
+  ['plain mode: the app’s own words', 'Kamera ogohlantirishi', 'Kamera ogohlantirishi'],
+  ['other restaurants: the camera’s text, as before', undefined, 'nvr1-ch17 · 6:48 kutmoqda'],
+])('a camera heads-up in %s', async (_, body, expected) => {
+  const Alarms = () => {
+    useCameraAlarms(true, 'f', body);
+    return null;
+  };
+  const id = `cam-${expected}`;
+  mockListeners = [];
+  await render(<Alarms />);
+  mockApi.alerts.mockResolvedValue({ alerts: [{ id, at: new Date().toISOString(), title: 'Stol 9: ofitsiant kelmadi', text: 'nvr1-ch17 · 6:48 kutmoqda', table: 'Stol 9', acked_at: null }] });
+  await act(async () => {
+    mockListeners.forEach((listener) => listener([event('alert.created', { id, kind: 'table_unattended', level: 'warn' })]));
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  });
+  expect(schedule.mock.calls.map(([request]) => [request.content.title, request.content.body])).toEqual([['Stol 9: ofitsiant kelmadi', expected]]);
+});

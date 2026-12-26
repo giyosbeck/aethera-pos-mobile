@@ -1,5 +1,6 @@
 import type { Role, Staff, StaffBody } from './contract';
 import { normalizePhone } from './phone';
+import { switchedOn } from './version';
 
 const ROLES: readonly Role[] = ['waiter', 'cook', 'cashier', 'manager', 'admin'];
 
@@ -26,6 +27,16 @@ export function manageableRoles(staff: Staff | null, ladder = 1): Role[] {
   if (staff.role === 'manager') return ['waiter', 'cook'];
   return [];
 }
+
+/**
+ * Role chips in the Xodimlar form: the roles a person may set, without those the restaurant switched off (kassa
+ * `features_off`: `kitchen` = cooks, `cashier`; not known yet → left out). A person who already has such a role keeps its
+ * chip (`current`), so the form never shows someone without a role or changes it by itself.
+ */
+export const offeredRoles = (roles: readonly Role[], off: ReadonlySet<string> | undefined, current: Role | null = null): Role[] =>
+  roles.filter(
+    (role) => role === current || ((role !== 'cook' || switchedOn(off, 'kitchen')) && (role !== 'cashier' || switchedOn(off, 'cashier'))),
+  );
 
 /** The Xodimlar form. `phone` starts empty every time: the kassa never returns a number (write-only). */
 export type StaffDraft = { id: string | null; name: string; role: Role; station: string | null; pin: string; active: boolean; phone: string };

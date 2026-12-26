@@ -2,6 +2,7 @@ import type { Cart } from './cart';
 import type { MenuItem, Reservation, ReservationPatch, ReservationRequest, Staff, Zone } from './contract';
 import { toRequest } from './cart';
 import { useSupported } from './support';
+import { useSection } from './version';
 
 /**
  * «Bron» (kassa 0.1.14): a table booked for a day and time, dishes ordered ahead. It never locks the table: in its
@@ -18,7 +19,11 @@ export const canCancelBron = (staff: Staff | null, bron: Reservation) =>
 /** Minutes before a bron its table starts warning: a manager or the director sets it (kassa has no screen for it). */
 export const canSetWarn = (staff: Staff | null) => staff?.role === 'manager' || staff?.role === 'admin';
 
-export const useBronSupported = (enabled: boolean) => useSupported('bron', enabled);
+/** The kassa has «Bron» (0.1.14+) and the restaurant did not switch it off (`bron`). */
+export function useBronSupported(enabled: boolean): boolean {
+  const on = useSection('bron') && enabled;
+  return useSupported('bron', on) && on;
+}
 
 /** `count` days from the kassa's today (calendar arithmetic on the date itself, no time zone involved). */
 export function bronDays(today: string, count = 7): string[] {

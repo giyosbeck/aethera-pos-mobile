@@ -9,29 +9,12 @@ import { alarmsIn, callsForManagers, callsToRing, newForStations, newlyReady, se
 import type { Call, ItemEventData, OrdersResponse, SeatedEventData } from './contract';
 import { localDay } from './control';
 import { useLiveEvents } from './live';
+import { READY_CHANNEL, READY_VIBRATION, prepareNotifications } from './notify-permission';
 import { eventKey, hasPush, notRungYet, presentation } from './rung';
 import { useSession } from './session';
-
-const READY_CHANNEL = 'ready';
-/** Long-short-long: felt through a pocket, unlike a tap's tick. */
-const READY_VIBRATION = [0, 500, 200, 500, 200, 500];
+import { rememberSeating } from './waiter-signal';
 
 Notifications.setNotificationHandler({ handleNotification: async (notification) => presentation(notification) });
-
-/** Asks once for the notification permission and makes the high-importance "ready" channel (heads-up on Android). */
-export async function prepareNotifications(): Promise<void> {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(READY_CHANNEL, {
-      name: 'Tayyor taomlar / Готовые блюда',
-      // eslint-disable-next-line import/namespace -- re-exported enum the import plugin cannot follow; tsc checks it
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: READY_VIBRATION,
-      sound: 'default',
-    });
-  }
-  const current = await Notifications.getPermissionsAsync();
-  if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
-}
 
 export type ReadyText = (item: ItemEventData) => { title: string; body: string };
 
@@ -146,8 +129,9 @@ export function useSeatedAlerts(myId: string | undefined, text: SeatedText) {
 /**
  * Manager and director: a camera alert of level warn/alarm → a heads-up with its title. The feed carries no text (it
  * is not filtered by role), so the title is read from `GET /v1/alerts`; if that fails, a plain «camera alert».
+ * `body` (plain mode) stands in for the camera's own text («nvr1-ch17 · 6:48 — GIF isbot»), as in the kassa's push.
  */
-export function useCameraAlarms(enabled: boolean, fallback: string) {
+export function useCameraAlarms(enabled: boolean, fallback: string, body?: string) {
   const { api } = useSession();
   useEffect(() => {
     if (enabled) prepareNotifications().catch(() => undefined);
@@ -170,7 +154,7 @@ export function useCameraAlarms(enabled: boolean, fallback: string) {
             const day = localDay(0, full ? Date.parse(full.at) : Date.now());
             return {
               key: eventKey.alert(alarm.id),
-              content: { title: full?.title ?? fallback, body: full?.text ?? '' },
+              content: { title: full?.title ?? fallback, body: body ?? full?.text ?? '' },
               data: { alertId: alarm.id, day, ...(full?.table ? { table: full.table } : {}) },
             };
           }),
@@ -217,6 +201,7 @@ export function useWaiterSeated(enabled: boolean, text: UnattendedText) {
     const fresh = seatedForWaiters(events, toldTableSeated, Date.now());
     if (fresh.length === 0) return;
     toldTableSeated = new Set([...toldTableSeated, ...fresh.map((alert) => alert.id)]);
+    fresh.forEach((alert) => rememberSeating(alert.table, alert.at));
     void ring(
       fresh.map((alert) => ({
         key: eventKey.alert(alert.id),

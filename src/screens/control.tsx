@@ -8,6 +8,7 @@ import { Chip } from '@/components/atoms/controls';
 import { Input } from '@/components/atoms/input';
 import { AlertCard, RatingCard } from '@/components/domain/control';
 import { DailyReportView } from '@/components/domain/daily-report';
+import { NotificationsOff } from '@/components/domain/notifications-off';
 import { Banner } from '@/components/molecules/banner';
 import { Card, ChipRow, EmptyState, SectionTitle } from '@/components/molecules/basics';
 import { Sheet } from '@/components/molecules/sheet';
@@ -22,9 +23,10 @@ import { clock, parseCount, useSalesSupported } from '@/data/sales';
 import { useSession } from '@/data/session';
 import { isCloudClip, seriesOf, videoOf } from '@/data/signal';
 import { useSupported } from '@/data/support';
-import { useFeaturesOff } from '@/data/version';
+import { switchedOn, useFeaturesOff } from '@/data/version';
 import { useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 import { BillsTab, OtkazTab } from '@/screens/oversight-tabs';
 
 const is404 = (error: unknown) => isApiError(error) && error.status === 404;
@@ -38,6 +40,7 @@ type Tab = 'report' | 'bills' | 'otkaz' | 'camera' | 'ratings';
  */
 export default function ControlScreen() {
   const { t } = useT();
+  const plain = usePlain();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { api, saved } = useSession();
@@ -45,11 +48,18 @@ export default function ControlScreen() {
   const day = localDay(offset);
   const allowed = canControl(saved.staff);
   const sales = useSalesSupported();
-  const oversight = useSupported('oversight', allowed);
+  // Tabs this restaurant switched off (kassa `features_off`) are hidden and not asked for: Sinov has no NFC tags
+  // (owner 2026-12-21: no `ratings`), and iiko does its bills and reports (2026-12-25: no `report`, `bills`). Hidden
+  // until the kassa has said, so a chip never vanishes under a finger.
+  const off = useFeaturesOff();
+  const reportOn = switchedOn(off, 'report');
+  const billsOn = switchedOn(off, 'bills');
+  const ratingsOn = switchedOn(off, 'ratings');
+  const oversight = useSupported('oversight', allowed && billsOn) && billsOn;
 
-  const report = useQuery({ queryKey: keys.report(day), queryFn: () => api.dailyReport(day), retry: false, enabled: allowed });
+  const report = useQuery({ queryKey: keys.report(day), queryFn: () => api.dailyReport(day), retry: false, enabled: allowed && reportOn });
   const alerts = useQuery({ queryKey: keys.alerts(day), queryFn: () => api.alerts(day), retry: false, enabled: allowed });
-  const ratings = useQuery({ queryKey: keys.ratings(day, day), queryFn: () => api.ratings(day, day), retry: false, enabled: allowed });
+  const ratings = useQuery({ queryKey: keys.ratings(day, day), queryFn: () => api.ratings(day, day), retry: false, enabled: allowed && ratingsOn });
   // Open guest calls (kassa 0.1.5+); the live feed keeps them current. Shown only: the waiter answers and closes them,
   // so the report's answer times stay the waiter's — except a call the kassa sends to the managers (`to_managers`,
   // Sinov NFC: no waiter at the table): the manager sends someone and closes it here.
@@ -73,25 +83,23 @@ export default function ControlScreen() {
     if (url) Linking.openURL(url).catch(() => setClipError(true));
   };
 
-  const hasReport = !is404(report.error);
-  // Sinov has no NFC tags (owner 2026-12-21): its kassa lists `calls` and `ratings` in `features_off`. Hidden until
-  // the kassa has said, so the chip never vanishes under a finger.
-  const off = useFeaturesOff();
-  const hasRatings = off !== undefined && !off.has('ratings') && !is404(ratings.error);
+  const hasReport = reportOn && !is404(report.error);
+  const hasRatings = ratingsOn && !is404(ratings.error);
   const [picked, setPicked] = useState<Tab>('report');
-  const tab: Tab =
-    (picked === 'report' && !hasReport) || (picked === 'ratings' && !hasRatings) || ((picked === 'bills' || picked === 'otkaz') && !oversight)
-      ? 'camera'
-      : picked;
+  const missing =
+    (picked === 'report' && !hasReport) || (picked === 'ratings' && !hasRatings) || ((picked === 'bills' || picked === 'otkaz') && !oversight);
+  // Plain mode opens on «Kamera» until the kassa has said what is off: it loads, or says that there is no connection,
+  // where the report tab stood empty.
+  const tab: Tab = (off === undefined ? plain : missing) ? 'camera' : picked;
 
   const [refreshing, setRefreshing] = useState(false);
   const refresh = () => {
     setRefreshing(true);
     // Both tabs are marked stale (a void shows up in «Otkaz» too); only the one on screen is asked now.
     void Promise.all([
-      report.refetch(),
+      reportOn ? report.refetch() : null,
       alerts.refetch(),
-      ratings.refetch(),
+      ratingsOn ? ratings.refetch() : null,
       calls.refetch(),
       queryClient.invalidateQueries({ queryKey: keys.bills(day) }),
       queryClient.invalidateQueries({ queryKey: keys.otkaz(day) }),
@@ -117,7 +125,7 @@ export default function ControlScreen() {
   return (
     <Screen
       title={t('control.title')}
-      subtitle={day}
+      subtitle={plain ? undefined : day}
       onBack={() => router.back()}
       onRefresh={refresh}
       refreshing={refreshing}
@@ -127,16 +135,21 @@ export default function ControlScreen() {
             <Chip label={t('control.today')} selected={offset === 0} onPress={() => setOffset(0)} />
             <Chip label={t('control.yesterday')} selected={offset === -1} onPress={() => setOffset(-1)} />
           </ChipRow>
-          <ChipRow>
-            {hasReport ? <Chip label={t('control.tabReport')} selected={tab === 'report'} onPress={() => setPicked('report')} /> : null}
-            {oversight ? <Chip label={t('control.tabBills')} selected={tab === 'bills'} onPress={() => setPicked('bills')} /> : null}
-            {oversight ? <Chip label={t('control.tabOtkaz')} selected={tab === 'otkaz'} onPress={() => setPicked('otkaz')} /> : null}
-            <Chip label={t('control.tabCamera')} selected={tab === 'camera'} onPress={() => setPicked('camera')} />
-            {hasRatings ? <Chip label={t('control.tabRatings')} selected={tab === 'ratings'} onPress={() => setPicked('ratings')} /> : null}
-          </ChipRow>
+          {/* «Kamera» also while the kassa has not said what is off: the alerts must be reachable on a bad Wi-Fi. Plain mode
+              is on that tab by itself then. */}
+          {(off === undefined && !plain) || hasReport || oversight || hasRatings ? (
+            <ChipRow>
+              {hasReport ? <Chip label={t('control.tabReport')} selected={tab === 'report'} onPress={() => setPicked('report')} /> : null}
+              {oversight ? <Chip label={t('control.tabBills')} selected={tab === 'bills'} onPress={() => setPicked('bills')} /> : null}
+              {oversight ? <Chip label={t('control.tabOtkaz')} selected={tab === 'otkaz'} onPress={() => setPicked('otkaz')} /> : null}
+              <Chip label={t('control.tabCamera')} selected={tab === 'camera'} onPress={() => setPicked('camera')} />
+              {hasRatings ? <Chip label={t('control.tabRatings')} selected={tab === 'ratings'} onPress={() => setPicked('ratings')} /> : null}
+            </ChipRow>
+          ) : null}
         </Stack>
       }
     >
+      <NotificationsOff />
       {offset === 0
         ? calls.data?.calls.map((call) => (
             <Banner
@@ -179,6 +192,7 @@ export default function ControlScreen() {
           {alerts.error && !is404(alerts.error) ? <Banner tone="danger" message={messageOf(alerts.error, t)} /> : null}
           {ack.error ? <Banner tone="danger" message={messageOf(ack.error, t)} /> : null}
           {clipError ? <Banner tone="warning" message={t('control.clipHint')} /> : null}
+          {plain && alerts.isPending ? <Text variant="body" tone="muted">{t('common.loading')}</Text> : null}
           {alerts.data && listed.length === 0 ? <EmptyState icon="control" message={t('control.noAlerts')} /> : null}
           {listed.map((alert) => (
             <AlertCard

@@ -29,7 +29,12 @@ export function LiveProvider({ intervalMs, children }: { intervalMs: number; chi
   const [online, setOnline] = useState(true);
   const listeners = useRef(new Set<Listener>());
   // Remote (pos-cloud): no kassa token, the cloud session's headers ride on the transport; same polling.
-  const enabled = Boolean(saved.staffToken) || (isRemote(saved) && saved.staff !== null);
+  // A person who must set a new PIN first gets 403 on every poll: that is an answer, not «Aloqa yoʻq», so nothing is asked
+  // until the PIN is changed.
+  const enabled = (Boolean(saved.staffToken) && saved.staff?.must_change_pin !== true) || (isRemote(saved) && saved.staff !== null);
+  // Nobody signed in, nothing asked: «Aloqa yoʻq» from before the sign-out would stand on the sign-in page for good, next to
+  // a restaurant that answers, and greet the next person for a moment.
+  if (!enabled && !online) setOnline(true);
 
   useEffect(() => {
     if (!enabled) return undefined;

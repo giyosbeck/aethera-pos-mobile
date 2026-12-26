@@ -1,8 +1,11 @@
+import { isPlain } from '@/theme/plain';
+
 import { DEFAULT_PORT, type ServerAddress } from './connect-link';
 
 /** The kassa found on the restaurant Wi-Fi; `phoneLogin`: it has `POST /v1/auth/login` (else pair with a code). */
 /** `pairing: false` = this restaurant signs in by phone + PIN only (health `features_off` has `pairing`, owner 2026-12-20). */
-export type Found = { address: ServerAddress; phoneLogin: boolean; restaurant: string; pairing: boolean };
+/** `plain`: its words and screens are the plain ones (`theme/plain.tsx`), already before anyone signs in. */
+export type Found = { address: ServerAddress; phoneLogin: boolean; restaurant: string; pairing: boolean; plain: boolean };
 
 /** The part of `fetch` discovery uses, injectable for tests (and plain Node for the LAN check). */
 export type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<{
@@ -67,7 +70,7 @@ async function probe(fetchFn: FetchLike, address: ServerAddress, timeoutMs: numb
     const body = await response.json();
     if (!isKassaHealth(body)) return null;
     const off = Array.isArray(body.features_off) ? body.features_off : [];
-    return { address, phoneLogin: body.phone_login === true, restaurant: body.restaurant, pairing: !off.includes('pairing') };
+    return { address, phoneLogin: body.phone_login === true, restaurant: body.restaurant, pairing: !off.includes('pairing'), plain: isPlain(new Set(off)) };
   } catch {
     return null;
   } finally {

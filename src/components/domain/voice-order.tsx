@@ -16,6 +16,7 @@ import type { MenuItem } from '@/data/contract';
 import { micAllowed, speechEngine } from '@/data/voice/engine';
 import { parseOrder, type VoiceLine } from '@/data/voice/parse';
 import { useT, type Key } from '@/i18n';
+import { usePlain } from '@/theme/plain';
 
 type Mic = 'idle' | 'on' | 'denied';
 
@@ -175,6 +176,8 @@ function VoiceLineEditor({
   onRemove: () => void;
 }) {
   const { t, sum, nameOf } = useT();
+  // On the grey card the unselected portion and the +/− (grey too) do not read as buttons.
+  const card = usePlain() ? 'border-2 border-separator bg-surface' : 'bg-surface-sunken';
   const item = line.item;
   const portion = item?.portions.find((p) => p.id === line.portionId);
   const pick = (candidate: MenuItem) => onChange({ item: candidate, portionId: candidate.portions[0]?.id ?? null, sure: true });
@@ -190,7 +193,7 @@ function VoiceLineEditor({
     </Box>
   );
   return (
-    <Box radius="lg" p="md" gap="sm" className={ready(line) ? 'bg-surface-sunken' : 'border-2 border-warning bg-warning/15'}>
+    <Box radius="lg" p="md" gap="sm" className={ready(line) ? card : 'border-2 border-warning bg-warning/15'}>
       <Row justify="space-between" align="flex-start">
         {photo ? (
           <Row flex shrink gap="md" align="flex-start">

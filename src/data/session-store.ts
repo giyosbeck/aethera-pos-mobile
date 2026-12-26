@@ -114,6 +114,11 @@ export const canVoidItem = (
   return boss || staff?.role === 'cashier' || (staff?.role === 'waiter' && order.waiter_id === staff.id);
 };
 
+/** «Stol boʻshadi»: the bill's own waiter, a manager, the director; only while the bill is open. */
+export const canFreeTable = (staff: Staff | null, order: Pick<Order, 'waiter_id' | 'status'>) =>
+  order.status === 'open' &&
+  (staff?.role === 'manager' || staff?.role === 'admin' || (staff?.role === 'waiter' && order.waiter_id === staff.id));
+
 /** A staff token past its expiry is treated as signed out before the server has to say so. */
 export const isExpired = (expiresAt: string | null, now = Date.now()) =>
   expiresAt !== null && Number.isFinite(Date.parse(expiresAt)) && Date.parse(expiresAt) <= now;

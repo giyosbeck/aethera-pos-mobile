@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 
 import { Button } from '@/components/atoms/button';
 import type { IconName } from '@/components/atoms/icon';
+import { NotificationsOff } from '@/components/domain/notifications-off';
 import { HubTile } from '@/components/molecules/basics';
 import { Screen } from '@/components/templates/screen';
 import { useSeatedAlerts } from '@/data/alerts';
@@ -10,7 +11,7 @@ import { keys } from '@/data/api';
 import { canBatch, useBatchesSupported } from '@/data/batches';
 import { canControl } from '@/data/control';
 import { isRemote } from '@/data/endpoint';
-import { canPurchase, hubTiles, purchasesTile, type HubTile as Tile } from '@/data/hub';
+import { canPurchase, hubTiles, plainTiles, purchasesTile, type HubTile as Tile } from '@/data/hub';
 import { hasStopList } from '@/data/menu';
 import { usePurchasesSupport } from '@/data/purchases';
 import { useSession } from '@/data/session';
@@ -18,6 +19,7 @@ import { canStop } from '@/data/session-store';
 import { useSupported } from '@/data/support';
 import { useFeaturesOff } from '@/data/version';
 import { roleLabel, useT, type Key } from '@/i18n';
+import { usePlain } from '@/theme/plain';
 
 const TILES: Record<Tile, { icon: IconName; title: Key; note: Key }> = {
   purchases: { icon: 'cart', title: 'hub.purchases', note: 'hub.purchasesNote' },
@@ -45,7 +47,9 @@ export default function ModeScreen() {
   const people = useSupported('staff', canControl(staff));
   const control = useSupported('alerts', canControl(staff));
   const off = useFeaturesOff();
-  const tiles = hubTiles(staff, { batches, staff: people, control, stopList: menu.data ? hasStopList(menu.data) : false }, off);
+  const plain = usePlain();
+  const shown = hubTiles(staff, { batches, staff: people, control, stopList: menu.data ? hasStopList(menu.data) : false }, off);
+  const tiles = plain ? plainTiles(shown) : shown;
   const purchases = purchasesTile(usePurchasesSupport(canPurchase(staff)));
   // Remote (pos-cloud): which restaurant is open and as whom; switching restaurants lives here.
   const remote = isRemote(saved) ? saved.remote : null;
@@ -66,6 +70,7 @@ export default function ModeScreen() {
       title={t('mode.title')}
       subtitle={remote ? `${saved.restaurant ?? ''} · ${roleLabel(t, remote.user.role)}` : staff?.name}
     >
+      <NotificationsOff />
       {tiles.map((tile) => (
         <HubTile
           key={tile}

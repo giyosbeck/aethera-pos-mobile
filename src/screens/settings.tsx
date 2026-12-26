@@ -18,7 +18,9 @@ import { useSupported } from '@/data/support';
 import { useSession } from '@/data/session';
 import { canStop, modeForRole } from '@/data/session-store';
 import { useUpdateInfo } from '@/data/updates';
+import { useSection } from '@/data/version';
 import { personRole, roleLabel, useT } from '@/i18n';
+import { usePlain } from '@/theme/plain';
 
 function Line({ label, value }: { label: string; value: string }) {
   return (
@@ -36,6 +38,7 @@ function Line({ label, value }: { label: string; value: string }) {
 /** Language, who is signed in, which kassa, which OTA update is running; sign out / unpair. */
 export default function SettingsScreen() {
   const { t, locale, setLocale } = useT();
+  const plain = usePlain();
   const router = useRouter();
   const { saved, logout, forgetServer, setMode } = useSession();
   const update = useUpdateInfo();
@@ -44,6 +47,7 @@ export default function SettingsScreen() {
   const canSwitch = saved.staff !== null && modeForRole(saved.staff.role) === null && saved.mode !== null;
   const sales = useSalesSupported() && canSell(saved.staff);
   const batches = useBatchesSupported(canBatch(saved.staff));
+  const stopList = useSection('stoplist') && canStop(saved.staff);
   // «Nazorat» and «Xodimlar» only when this kassa has them (0.1.5+); on 0.1.2 they would only say «update the kassa».
   const control = useSupported('alerts', canControl(saved.staff));
   const staffSupported = useSupported('staff', canControl(saved.staff));
@@ -59,8 +63,12 @@ export default function SettingsScreen() {
       : saved.server
         ? baseUrlOf(saved.server)
         : '—';
+  // Plain mode: on the home page «Nazorat» and «Xodimlar» are its tiles already; a restaurant without pairing has no
+  // devices to manage; the kassa's address and the way to leave it mean nothing to a waiter (the PIN pad has the way back).
+  const onHub = plain && saved.mode === null;
   // Own PIN (Sinov 2026-12-20): only where the kassa has it (it sends `pin_initial`); Namuna's kassa does not.
   const [pinOpen, setPinOpen] = useState(false);
+  const version = `${update.runtime} · ${update.channel || 'dev'} · ${update.label}`;
   return (
     <Screen title={t('settings.title')} onBack={() => router.back()}>
       <Card>
@@ -74,8 +82,14 @@ export default function SettingsScreen() {
       </Card>
       <Card>
         <Line label={t('settings.staff')} value={`${saved.staff?.name ?? '—'} · ${role}`} />
-        <Line label={t('settings.server')} value={remote ? `${saved.restaurant ?? ''} · ${server}` : server} />
-        <Line label={t('settings.version')} value={`${update.runtime} · ${update.channel || 'dev'} · ${update.label}`} />
+        {plain && !saved.demo && !remote ? (
+          <Line label={t('settings.restaurant')} value={saved.restaurant ?? '—'} />
+        ) : (
+          <>
+            <Line label={t('settings.server')} value={remote ? `${saved.restaurant ?? ''} · ${server}` : server} />
+            <Line label={t('settings.version')} value={version} />
+          </>
+        )}
       </Card>
       {update.pending ? (
         <Card>
@@ -94,13 +108,13 @@ export default function SettingsScreen() {
           }}
         />
       ) : null}
-      {canStop(saved.staff) ? (
+      {stopList ? (
         <Button title={t('stop.title')} icon="block" variant="secondary" onPress={() => router.push('/stop-list')} />
       ) : null}
-      {control ? (
+      {control && !onHub ? (
         <Button title={t('control.title')} icon="control" variant="secondary" onPress={() => router.push('/control')} />
       ) : null}
-      {staffSupported ? (
+      {staffSupported && !onHub ? (
         <Button title={t('staff.title')} icon="people" variant="secondary" onPress={() => router.push('/staff')} />
       ) : null}
       {remote ? (
@@ -109,13 +123,13 @@ export default function SettingsScreen() {
       {remote?.user.role === 'superadmin' ? (
         <Button title={t('owners.title')} icon="people" variant="secondary" onPress={() => router.push('/owners')} />
       ) : null}
-      {devices && !remote ? <Button title={t('devices.title')} icon="qr" variant="secondary" onPress={() => router.push('/devices')} /> : null}
+      {devices && !remote && !plain ? <Button title={t('devices.title')} icon="qr" variant="secondary" onPress={() => router.push('/devices')} /> : null}
       {sales ? <Button title={t('sales.title')} icon="sales" variant="secondary" onPress={() => router.push('/sales')} /> : null}
       {batches ? <Button title={t('batch.title')} icon="batch" variant="secondary" onPress={() => router.push('/batches')} /> : null}
       {pinChangeSupported(saved.staff) && !remote ? (
         <Button title={t('pin.change')} icon="person" variant="secondary" onPress={() => setPinOpen(true)} />
       ) : null}
-      <Button title={t('settings.licenses')} variant="secondary" onPress={() => router.push('/licenses')} />
+      {plain ? null : <Button title={t('settings.licenses')} variant="secondary" onPress={() => router.push('/licenses')} />}
       {remote ? (
         <>
           <Text variant="footnote" tone="muted">
@@ -126,9 +140,17 @@ export default function SettingsScreen() {
       ) : (
         <>
           <Button title={t('settings.logout')} icon="logout" variant="secondary" onPress={logout} />
-          <Button title={t('settings.forget')} variant="destructive" onPress={forgetServer} />
+          {plain ? null : <Button title={t('settings.forget')} variant="destructive" onPress={forgetServer} />}
         </>
       )}
+      {plain ? (
+        <>
+          <Button title={t('settings.licenses')} variant="ghost" onPress={() => router.push('/licenses')} />
+          <Text variant="caption" tone="faint" align="center">
+            {version}
+          </Text>
+        </>
+      ) : null}
       <PinChangeSheet visible={pinOpen} onClose={() => setPinOpen(false)} />
     </Screen>
   );

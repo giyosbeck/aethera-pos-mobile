@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import * as Notifications from 'expo-notifications';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PinReminder } from '@/components/domain/pin-change';
+import { EndedCarts } from '@/components/templates/ended-carts';
+import { PlainMode } from '@/components/templates/plain-mode';
+import { SignalTaps } from '@/components/templates/signal-taps';
 import { UpdateGate } from '@/components/templates/update-gate';
 import { useCameraAlarms, useManagerCalls, useWaiterSeated, useWaiterUnattended } from '@/data/alerts';
 import { ApkUpdateProvider } from '@/data/apk-update';
@@ -15,13 +17,12 @@ import { isRemote, scopeOf } from '@/data/endpoint';
 import { useKeepalive, wantsKeepalive } from '@/data/keepalive';
 import { usePush } from '@/data/push';
 import { routeFor, allowedSegments } from '@/data/route';
-import { markRung } from '@/data/rung';
 import { LiveProvider, useLive } from '@/data/live';
 import { SessionProvider, useSession } from '@/data/session';
-import { notificationRoute } from '@/data/signal';
 import { useBackgroundUpdates } from '@/data/updates';
 import { I18nProvider, useT } from '@/i18n';
 import { useTheme } from '@/theme';
+import { PlainProvider, usePlain } from '@/theme/plain';
 
 /**
  * Contract: the waiter app polls every 2 s, the kitchen screen every 1 s. Through pos-cloud (remote) every 4 s: its
@@ -85,10 +86,12 @@ function Live({ children }: { children: ReactNode }) {
   const { saved } = useSession();
   return (
     <LiveProvider intervalMs={POLL_MS[isRemote(saved) ? 'remote' : saved.mode === 'kitchen' ? 'kitchen' : 'waiter']}>
+      <PlainMode />
       <StaffRefresh />
       <CameraAlarms />
       <SignalTaps />
       <PinReminder />
+      <EndedCarts />
       <Keepalive />
       <Push />
       {children}
@@ -140,43 +143,14 @@ function StaffRefresh() {
 function CameraAlarms() {
   const { saved } = useSession();
   const { t } = useT();
-  useCameraAlarms(canControl(saved.staff), t('control.alarm'));
+  const plain = usePlain();
+  useCameraAlarms(canControl(saved.staff), t('control.alarm'), plain ? t('control.alarm') : undefined);
   useWaiterUnattended(saved.staff?.role === 'waiter', (table) => ({
     title: t('control.unattendedTitle', { table }),
     body: t('control.unattendedBody'),
   }));
   useWaiterSeated(saved.staff?.role === 'waiter', (table) => ({ title: t('control.seatedTitle', { table }), body: t('control.seatedBody') }));
   useManagerCalls(canControl(saved.staff), (call) => ({ title: t('call.title', { table: call.table_name }), body: t('call.toManagers') }));
-  return null;
-}
-
-/**
- * A tapped notification opens its page (owner 2026-12-19: every notification opens its evidence in the app): camera
- * signal, ready dish, guest call, bron (`notificationRoute`). The tap that started the app waits until the guard has put the signed-in person on their screen, so «back»
- * leads there; each tap is handled once and then cleared, so a later app start does not open it again.
- */
-function SignalTaps() {
-  const { loaded, saved } = useSession();
-  const segments = useSegments();
-  const router = useRouter();
-  const response = Notifications.useLastNotificationResponse();
-  const handled = useRef<string | null>(null);
-  const target = routeFor(saved);
-  const manager = canControl(saved.staff);
-  const here = segments[0] ?? '';
-  const ready = loaded && saved.staff !== null && !saved.menu && here !== '' && allowedSegments(target, saved.remote !== null).includes(here);
-  useEffect(() => {
-    if (response) markRung(response.notification);
-  }, [response]);
-  useEffect(() => {
-    if (!ready || !response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const key = response.notification.request.identifier;
-    if (handled.current === key) return;
-    handled.current = key;
-    Notifications.clearLastNotificationResponse();
-    const route = notificationRoute(response.notification.request.content.data, manager);
-    if (route) router.push(route);
-  }, [ready, response, router, manager]);
   return null;
 }
 
@@ -187,6 +161,7 @@ export function AppRoot() {
   return (
     <GestureHandlerRootView className="flex-1">
       <SafeAreaProvider>
+        <PlainProvider>
         <I18nProvider>
           <ApkUpdateProvider>
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -202,6 +177,7 @@ export function AppRoot() {
           </UpdateGate>
           </ApkUpdateProvider>
         </I18nProvider>
+        </PlainProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

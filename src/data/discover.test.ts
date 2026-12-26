@@ -52,7 +52,7 @@ describe('kassa discovery on the restaurant Wi-Fi (phone + PIN sign-in, 2026-12-
   it('probes the last kassa first and stops there when it answers (no scan at all)', async () => {
     const net = lan({ '10.5.5.5:7070': NEW_HEALTH });
     const found = await discover({ lastServer: { host: '10.5.5.5', port: 7070 }, fetchFn: net.fetchFn });
-    expect(found).toEqual({ address: { host: '10.5.5.5', port: 7070 }, phoneLogin: true, restaurant: 'Test oshxona', pairing: true });
+    expect(found).toEqual({ address: { host: '10.5.5.5', port: 7070 }, phoneLogin: true, restaurant: 'Test oshxona', pairing: true, plain: false });
     expect(net.calls).toEqual(['10.5.5.5:7070']);
   });
 
@@ -98,7 +98,7 @@ describe('kassa discovery on the restaurant Wi-Fi (phone + PIN sign-in, 2026-12-
   it('says phoneLogin false for an older kassa (Namuna): the app pairs with a code instead', async () => {
     const net = lan({ '192.168.0.20:7070': OLD_HEALTH });
     const found = await discover({ fetchFn: net.fetchFn });
-    expect(found).toEqual({ address: { host: '192.168.0.20', port: 7070 }, phoneLogin: false, restaurant: 'Test oshxona', pairing: true });
+    expect(found).toEqual({ address: { host: '192.168.0.20', port: 7070 }, phoneLogin: false, restaurant: 'Test oshxona', pairing: true, plain: false });
   });
 
   it('stops every probe and answers null when cancelled', async () => {

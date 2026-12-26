@@ -6,7 +6,9 @@ import type { CameraAlert } from '@/data/contract';
 import { levelTone } from '@/data/control';
 import { clock } from '@/data/sales';
 import { detailOf, mss, useNow, type ClipManifest } from '@/data/signal';
+import { minutesOf } from '@/data/waiter-signal';
 import { useT } from '@/i18n';
+import { usePlain } from '@/theme/plain';
 
 /**
  * Tier 3: where the table stands. Still waiting → «Mehmon kutmoqda» and a running m:ss from the moment they sat down
@@ -14,9 +16,11 @@ import { useT } from '@/i18n';
  */
 export function WaitStatus({ manifest }: { manifest: ClipManifest }) {
   const { t } = useT();
+  const plain = usePlain();
   const seated = manifest.seated_at ? Date.parse(manifest.seated_at) : Number.NaN;
   const open = manifest.status === 'open' && Number.isFinite(seated);
   const now = useNow(open);
+  if (plain) return <PlainWait manifest={manifest} waited={open ? now - seated : null} />;
   if (open) {
     return (
       <Card accessibilityLabel={t('signal.waiting')}>
@@ -43,6 +47,36 @@ export function WaitStatus({ manifest }: { manifest: ClipManifest }) {
           {t('signal.dalil', { what: t(`signal.dalil.${manifest.dalil}`) })}
         </Text>
       ) : null}
+    </Card>
+  );
+}
+
+/** How long the last GIF says they waited, «(6:48)» left out of the camera's own reason: plain mode counts minutes. */
+const waitedMinutes = (manifest: ClipManifest) => minutesOf(Math.max(0, ...manifest.gifs.map((gif) => gif.wait_s)) * 1000);
+const reasonOf = (manifest: ClipManifest) => (manifest.closed_reason ?? '').replace(/\s*\([\d:]+\)\s*$/, '');
+
+/** Plain mode: how long in whole minutes and what to do; once over, that it is over and how long it took. */
+function PlainWait({ manifest, waited }: { manifest: ClipManifest; waited: number | null }) {
+  const { t } = useT();
+  if (waited !== null) {
+    return (
+      <Card>
+        <Text variant="headline">{t('signal.waiting')}</Text>
+        <Text variant="hero" tone="danger">
+          {t('signal.minutes', { n: minutesOf(waited) })}
+        </Text>
+        <Text variant="body">{t('signal.sendWaiter')}</Text>
+      </Card>
+    );
+  }
+  const served = manifest.closed_kind === 'served';
+  const minutes = waitedMinutes(manifest);
+  return (
+    <Card>
+      <Text variant="headline" tone={served ? 'success' : 'default'}>
+        {served ? t('signal.served') : reasonOf(manifest) || t('signal.closed')}
+      </Text>
+      {minutes > 0 ? <Text variant="body">{t('signal.waited', { n: minutes })}</Text> : null}
     </Card>
   );
 }

@@ -1,6 +1,7 @@
 import type { Batch, BatchRequest, BatchTemplate, MenuItem, Product, Staff } from './contract';
 import { parseCount } from './sales';
 import { useSupported } from './support';
+import { useSection } from './version';
 import { qtyMilliFor, type SpokenAmount } from './voice/products';
 
 export const MAX_PIECES = 100_000;
@@ -149,5 +150,11 @@ export function toBatchRequest(
   return { client_ref: clientRef, menu_item_id: form.menuItemId, pieces, lines: lines.filter((l) => l !== null) };
 }
 
-/** «Zagotovka» shows only when the kassa answers `/v1/stock-items` (0.1.7+); 0.1.6 says 404 and «+N» stays. */
-export const useBatchesSupported = (enabled: boolean): boolean => useSupported('batches', enabled);
+/**
+ * «Zagotovka» shows only when the kassa answers `/v1/stock-items` (0.1.7+; 0.1.6 says 404 and «+N» stays) and the
+ * restaurant did not switch it off (`batches`).
+ */
+export function useBatchesSupported(enabled: boolean): boolean {
+  const on = useSection('batches') && enabled;
+  return useSupported('batches', on) && on;
+}

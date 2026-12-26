@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import * as Notifications from 'expo-notifications';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppRegistry, AppState } from 'react-native';
 
 import type { Role } from './contract';
@@ -28,6 +28,13 @@ type KeepaliveNative = {
 };
 
 export const KEEPALIVE_TASK = 'AetheraKeepalive';
+
+/**
+ * Android kills the whole app when a foreground service is stopped before it has come up
+ * (ForegroundServiceDidNotStartInTimeException, 4 of 8 cold starts on 2026-12-26), and `start()` returns long before
+ * that — on a busy cheap phone by seconds. So a stop waits until this long after the last start.
+ */
+export const SETTLE_MS = 10_000;
 
 /** The people the feed rings for. A cashier's phone gets no feed alerts; the kitchen tablet stays on its stand. */
 const KEEPALIVE_ROLES: ReadonlySet<Role> = new Set<Role>(['waiter', 'cook', 'manager', 'admin']);
@@ -61,10 +68,30 @@ export function keepaliveTask(): Promise<void> {
 
 AppRegistry.registerHeadlessTask(KEEPALIVE_TASK, () => keepaliveTask);
 
+let startedAt: number | null = null;
+let stopping: ReturnType<typeof setTimeout> | null = null;
+
+/** While running it only refreshes the notification. Wanted again: a stop still waiting is forgotten. */
+function startKeepalive(engine: KeepaliveNative, title: string, body: string) {
+  if (stopping) clearTimeout(stopping);
+  stopping = null;
+  startedAt = Date.now();
+  engine.start(title, body, finishTask === null);
+}
+
+/** Ending the last task stops the service as well (React Native's `stopSelf`), so both wait for {@link SETTLE_MS}. */
 function stopKeepalive(engine: KeepaliveNative | null) {
-  finishTask?.();
-  finishTask = null;
-  engine?.stop();
+  const end = () => {
+    stopping = null;
+    startedAt = null;
+    finishTask?.();
+    finishTask = null;
+    engine?.stop();
+  };
+  if (stopping) clearTimeout(stopping);
+  const left = startedAt === null ? 0 : SETTLE_MS - (Date.now() - startedAt);
+  if (left <= 0) end();
+  else stopping = setTimeout(end, Math.min(left, SETTLE_MS)); // the phone's clock may have been set back
 }
 
 /**
@@ -75,6 +102,16 @@ function stopKeepalive(engine: KeepaliveNative | null) {
  */
 export function useKeepalive(want: boolean, online: boolean, text: { title: string; body: string; stopped: string }) {
   const { title, body, stopped } = text;
+  const words = useRef({ title, body });
+
+  // The language and the plain words come from the phone's memory after the first render: new words refresh the
+  // notification, they never stop the service.
+  useEffect(() => {
+    words.current = { title, body };
+    const engine = native();
+    if (want && engine && AppState.currentState === 'active') startKeepalive(engine, title, body);
+  }, [want, title, body]);
+
   useEffect(() => {
     const engine = native();
     if (!engine) return undefined;
@@ -82,16 +119,14 @@ export function useKeepalive(want: boolean, online: boolean, text: { title: stri
       stopKeepalive(engine);
       return undefined;
     }
-    const start = () => {
-      engine.start(title, body, finishTask === null);
-    };
-    if (AppState.currentState === 'active') start();
-    const appState = AppState.addEventListener('change', (state) => state === 'active' && start());
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') startKeepalive(engine, words.current.title, words.current.body);
+    });
     return () => {
       appState.remove();
       stopKeepalive(engine);
     };
-  }, [want, title, body]);
+  }, [want]);
 
   // Counted again each time the phone goes back into the pocket while the kassa is still away.
   useEffect(() => {

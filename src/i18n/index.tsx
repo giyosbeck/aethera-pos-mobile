@@ -1,28 +1,30 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { usePlain } from '@/theme/plain';
+
 import { ru, uz, type Key } from './dictionary';
+import { plainRu, plainUz } from './plain';
+import { forNamedTable, saysTable } from './table-name';
 
 export type Locale = 'uz' | 'ru';
 export type { Key } from './dictionary';
 
 const DICTIONARIES: Record<Locale, Record<Key, string>> = { uz, ru };
+/** Plain mode's own words (`theme/plain.tsx`); a key that is not there keeps the dictionary's. */
+const PLAIN: Record<Locale, Partial<Record<Key, string>>> = { uz: plainUz, ru: plainRu };
 const KEY = 'aethera-pos.locale';
 
-/** A kassa that names its tables «Stol 05-1» (Sinov): the word is dropped where the text says «stol» itself. */
-const TABLE_WORD = /^(stol|стол)\s+(?=\S)/i;
-
 /**
- * Fills `{name}` placeholders; a missing value leaves the placeholder visible instead of printing "undefined". Where the
- * text already says «stol»/«стол» around `{table}`, a table named «Stol 05-1» reads «05-1-stol», not «Stol 05-1-stol».
+ * Fills `{name}` placeholders; a missing value leaves the placeholder visible instead of printing "undefined". A table
+ * named «Stol 05-1» reads exactly so in every text, never «05-1-stol» or «Stol 05-1-stol» (`table-name.ts`).
  */
-export function translate(locale: Locale, key: Key, params: Record<string, string | number> = {}): string {
-  const template = DICTIONARIES[locale][key];
-  const saysStol = /stol|стол/i.test(template.replace('{table}', ''));
+export function translate(locale: Locale, key: Key, params: Record<string, string | number> = {}, plain = false): string {
+  const own = (plain ? PLAIN[locale][key] : undefined) ?? DICTIONARIES[locale][key];
+  const template = params.table !== undefined && saysTable(String(params.table)) ? forNamedTable(locale, key, own) : own;
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = params[name];
-    if (value === undefined) return whole;
-    return name === 'table' && saysStol ? String(value).replace(TABLE_WORD, '') : String(value);
+    return value === undefined ? whole : String(value);
   });
 }
 
@@ -43,8 +45,11 @@ export function methodLabel(t: (key: Key) => string, method: string): string {
   return key in uz ? t(key as Key) : method;
 }
 
+/** A space where a line never breaks: at a large text size «300 000 soʻm» was cut in two. */
+const NBSP = '\u00A0';
+
 /** "45 000" — thin groups of three, like the kassa receipt. */
-export const groupDigits = (amount: number) => Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+export const groupDigits = (amount: number) => Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
 
 type I18n = {
   locale: Locale;
@@ -59,6 +64,7 @@ const I18nContext = createContext<I18n | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('uz');
+  const plain = usePlain();
 
   useEffect(() => {
     SecureStore.getItemAsync(KEY)
@@ -75,11 +81,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     () => ({
       locale,
       setLocale,
-      t: (key, params) => translate(locale, key, params),
-      sum: (amount) => translate(locale, 'common.sum', { amount: groupDigits(amount) }),
+      t: (key, params) => translate(locale, key, params, plain),
+      sum: (amount) => translate(locale, 'common.sum', { amount: groupDigits(amount) }).replace(' ', NBSP),
       nameOf: (item) => (locale === 'ru' && item.name_ru ? item.name_ru : item.name_uz),
     }),
-    [locale, setLocale],
+    [locale, setLocale, plain],
   );
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

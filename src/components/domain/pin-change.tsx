@@ -37,7 +37,8 @@ export function PinChangeSheet({
   const { t } = useT();
   const queryClient = useQueryClient();
   const { api, pinChanged, forgetServer } = useSession();
-  const [asking, setAsking] = useState(reminder);
+  const [started, setStarted] = useState(false);
+  const asking = reminder && !started;
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -55,7 +56,7 @@ export function PinChangeSheet({
     : null;
 
   const reset = () => {
-    setAsking(reminder);
+    setStarted(false);
     setCurrent('');
     setNext('');
     setRepeat('');
@@ -86,7 +87,7 @@ export function PinChangeSheet({
       footer={
         asking ? (
           <Stack gap="sm">
-            <Button title={t('pin.now')} icon="check" block onPress={() => setAsking(false)} />
+            <Button title={t('pin.now')} icon="check" block onPress={() => setStarted(true)} />
             <Button title={t('pin.later')} variant="ghost" block onPress={close} />
           </Stack>
         ) : change.isSuccess ? (
@@ -157,18 +158,24 @@ export function PinChangeSheet({
 
 /**
  * After a sign-in with a PIN that is still the given one: the reminder sheet, once per sign-in («Keyinroq»); for a
- * restricted session the mandatory one instead (one sheet, never both). Keyed by mode: the sheet's first step follows it.
+ * restricted session the mandatory one instead. One and the same sheet changes from the first to the second: on the PIN
+ * pad the kassa's «new PIN first» answer comes while the reminder is still sliding up, and iOS shows nothing at all when
+ * a sheet is taken away and another one opened in that moment (seen 2026-12-26). While it slides away it keeps its words.
+ * Every sign-in gets a new sheet (`key`): digits the last person typed and left would otherwise wait in the fields, and
+ * the next one could save a PIN nobody told them.
  */
 export function PinReminder() {
   const { saved } = useSession();
   const [later, setLater] = useState<string | null>(null);
   const mode = saved.menu ? null : pinSheetMode(saved.staff, saved.staffToken, later);
+  const [last, setLast] = useState({ mode, token: saved.staffToken });
+  if (mode !== null && (mode !== last.mode || saved.staffToken !== last.token)) setLast({ mode, token: saved.staffToken });
   return (
     <PinChangeSheet
-      key={mode === 'mandatory' ? 'mandatory' : 'reminder'}
+      key={last.token}
       visible={mode !== null}
-      reminder={mode !== 'mandatory'}
-      mandatory={mode === 'mandatory'}
+      reminder={last.mode !== 'mandatory'}
+      mandatory={last.mode === 'mandatory'}
       onClose={() => setLater(saved.staffToken)}
     />
   );

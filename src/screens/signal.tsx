@@ -6,6 +6,7 @@ import { Linking } from 'react-native';
 import { Button } from '@/components/atoms/button';
 import { Chip } from '@/components/atoms/controls';
 import { SignalRow, WaitStatus } from '@/components/domain/signal';
+import { WaiterSignal } from '@/components/domain/waiter-signal';
 import { Banner } from '@/components/molecules/banner';
 import { Card, ChipRow, EmptyState, SectionTitle } from '@/components/molecules/basics';
 import { ClipFrame } from '@/components/molecules/clip';
@@ -13,6 +14,9 @@ import { Box } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
 import { Screen } from '@/components/templates/screen';
 import { createApi, keys } from '@/data/api';
+import { shortDay } from '@/data/bron';
+import { UNATTENDED_FRESH_MS } from '@/data/changes';
+import type { CameraAlert } from '@/data/contract';
 import { canControl, localDay } from '@/data/control';
 import { isRemote } from '@/data/endpoint';
 import { restaurantTransport } from '@/data/remote';
@@ -20,9 +24,10 @@ import { fetchRemoteClip, remoteGifSource } from '@/data/remote-clip';
 import { clock } from '@/data/sales';
 import { useSession } from '@/data/session';
 import { homeKeys } from '@/data/use-cloud';
-import { captionOf, chipOf, detailOf, fetchManifest, gifUrl, isCloudClip, manifestUrl, mss, sameTable, seriesOf, useNow, videoOf } from '@/data/signal';
+import { captionOf, chipOf, detailOf, fetchManifest, gifUrl, isCloudClip, manifestUrl, mss, sameTable, seriesOf, videoOf } from '@/data/signal';
 import { useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 
 /** `rid`: opened from a home's restaurant screen (no restaurant open): that restaurant through the cloud. */
 type Params = { id?: string; day?: string; table?: string; at?: string; kind?: string; rid?: string };
@@ -31,7 +36,8 @@ type Params = { id?: string; day?: string; table?: string; at?: string; kind?: s
  * One camera signal, opened from its notification or from «Nazorat» (owner 2026-12-19: every notification opens a page
  * with the evidence, inside the app — no browser, no link). Manager / director: the camera's GIF (newest minute; every
  * minute's GIF on chips), how long the guests have waited, and the table's other signals that day. A waiter cannot read
- * `/v1/alerts` and gets no GIF (owner: GIFs for managers and directors only): their page is the table and the time.
+ * `/v1/alerts` and gets no GIF (owner: GIFs for managers and directors only): their page is `WaiterSignal`. Plain mode
+ * keeps five things for the manager: the table, how long, what to do, the video and «Koʻrdim».
  */
 export default function SignalScreen() {
   const params = useLocalSearchParams<Params>();
@@ -46,6 +52,7 @@ export default function SignalScreen() {
 
 function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; relay: string | null; onBack: () => void }) {
   const { t } = useT();
+  const plain = usePlain();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { api: sessionApi, saved } = useSession();
@@ -96,13 +103,25 @@ function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; re
   const video = series || remote ? null : videoOf(alert?.clip_url);
   const gif = shown && remote && rid ? remoteGifSource(remote, rid, id, day, shown.gif) : shown && series ? { uri: gifUrl(series, shown.gif) } : null;
 
+  // «Ofitsiant kelmadi» in plain mode is told in the app's own words, never the camera's text.
+  const told = plain && alert?.kind === 'table_unattended' && alert.table ? alert.table : null;
+  // Read when the page opens: whether sending someone still helps.
+  const [openedAt] = useState(() => Date.now());
+  const fresh = alert !== null && alert.acked_at === null && openedAt - Date.parse(alert.at) <= UNATTENDED_FRESH_MS;
+
   let clipNote: string | null = null;
   if (alert && !clipped && !video) clipNote = t(remote ? 'remote.noClip' : 'signal.noClip');
   else if (list.error) clipNote = remote ? messageOf(list.error, t) : t('signal.clipOffline');
   else if (clipped && list.isSuccess && !shown) clipNote = t('signal.clipNotYet');
 
   return (
-    <Screen title={alert?.title ?? t('signal.title')} subtitle={alert ? `${clock(alert.at)} · ${day}` : day} onBack={onBack} onRefresh={refresh} refreshing={refreshing}>
+    <Screen
+      title={told ?? alert?.title ?? t('signal.title')}
+      subtitle={[alert ? clock(alert.at) : '', plain ? (day === localDay(0) ? '' : shortDay(day)) : day].filter(Boolean).join(' · ')}
+      onBack={onBack}
+      onRefresh={refresh}
+      refreshing={refreshing}
+    >
       {alerts.error ? <Banner tone="danger" message={messageOf(alerts.error, t)} /> : null}
       {alerts.data && !alert ? <EmptyState icon="control" message={t('signal.notFound')} /> : null}
       {alert ? (
@@ -115,11 +134,14 @@ function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; re
               headers={'headers' in gif ? gif.headers : undefined}
               retries={remote ? 3 : 0}
               label={t('signal.clipLabel', { table: place, wait: shown.wait ?? mss(shown.wait_s * 1000) })}
-              caption={[
-                caption.range ?? '',
-                t('signal.caption', { covered: caption.covered, seconds: caption.seconds, speed: caption.speed }),
-                caption.earlyBy ? t('signal.early', { s: caption.earlyBy }) : '',
-              ]
+              caption={(plain
+                ? [t('signal.fast')]
+                : [
+                    caption.range ?? '',
+                    t('signal.caption', { covered: caption.covered, seconds: caption.seconds, speed: caption.speed }),
+                    caption.earlyBy ? t('signal.early', { s: caption.earlyBy }) : '',
+                  ]
+              )
                 .filter(Boolean)
                 .join(' · ')}
               failedText={t(remote ? 'remote.clipFailed' : 'signal.clipOffline')}
@@ -129,34 +151,40 @@ function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; re
           {clipNote ? <Banner tone="warning" message={clipNote} /> : null}
           {video ? <Button title={t('control.clip')} icon="play" variant="secondary" block onPress={() => openVideo(video)} /> : null}
           {videoError ? <Banner tone="warning" message={t('control.clipHint')} /> : null}
-          {gifs.length > 1 && shown ? (
+          {/* Plain mode shows the newest GIF only: nothing to pick from. */}
+          {gifs.length > 1 && shown && !plain ? (
             <ChipRow>
               {gifs.map((g) => (
                 <Chip key={g.gif} label={chipOf(g)} selected={g.gif === shown.gif} onPress={() => setPick(g.gif)} />
               ))}
             </ChipRow>
           ) : null}
-          <Card>
-            <Text variant="section" tone="muted">
-              {t('signal.detail')}
-            </Text>
-            {/* The time is in the header; the camera's text starts with its own. */}
-            <Text variant="body">{detailOf(alert.text) || alert.title}</Text>
-            {manifest?.seated_at ? (
-              <Text variant="footnote" tone="muted">
-                {t('signal.seated', { time: clock(manifest.seated_at) })}
+          {told && !manifest ? (
+            <Card>
+              <Text variant="headline">{t('signal.noWaiter')}</Text>
+              {fresh ? <Text variant="body">{t('signal.sendWaiter')}</Text> : null}
+            </Card>
+          ) : null}
+          {told ? null : (
+            <Card>
+              <Text variant="section" tone="muted">
+                {t('signal.detail')}
               </Text>
-            ) : null}
-            {alert.acked_at ? (
-              <Text variant="footnote" tone="success">
-                {t('control.acked', { name: alert.acked_by ?? '', time: clock(alert.acked_at) })}
-              </Text>
-            ) : null}
-          </Card>
+              {/* The time is in the header; the camera's text starts with its own. */}
+              <Text variant="body">{detailOf(alert.text) || alert.title}</Text>
+              {manifest?.seated_at && !plain ? (
+                <Text variant="footnote" tone="muted">
+                  {t('signal.seated', { time: clock(manifest.seated_at) })}
+                </Text>
+              ) : null}
+              {alert.acked_at && !plain ? <AckedLine alert={alert} /> : null}
+            </Card>
+          )}
+          {alert.acked_at && plain ? <AckedLine alert={alert} /> : null}
           {ack.error ? <Banner tone="danger" message={messageOf(ack.error, t)} /> : null}
           {alert.acked_at ? null : <Button title={t('control.ack')} icon="check" block loading={ack.isPending} onPress={() => ack.mutate()} />}
-          <SectionTitle title={t('signal.sameTable', { table: place || '—' })} />
-          {others.length === 0 ? (
+          {plain ? null : <SectionTitle title={t('signal.sameTable', { table: place || '—' })} />}
+          {plain ? null : others.length === 0 ? (
             <Text variant="footnote" tone="muted">
               {t('signal.noOthers')}
             </Text>
@@ -169,25 +197,11 @@ function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; re
   );
 }
 
-/** A waiter's tap: which table, since when — and go. No GIF (owner: managers and directors only). */
-function WaiterSignal({ table, at, seated, onBack }: { table: string; at: string; seated: boolean; onBack: () => void }) {
+function AckedLine({ alert }: { alert: CameraAlert }) {
   const { t } = useT();
-  const since = Date.parse(at);
-  const now = useNow(Number.isFinite(since));
   return (
-    <Screen
-      title={table ? t(seated ? 'control.seatedTitle' : 'control.unattendedTitle', { table }) : t('signal.title')}
-      subtitle={Number.isFinite(since) ? clock(at) : undefined}
-      onBack={onBack}
-    >
-      <Card>
-        <Text variant="headline">{t(seated ? 'control.seatedBody' : 'control.unattendedBody')}</Text>
-        {Number.isFinite(since) ? (
-          <Text variant="body" tone="muted" tabular>
-            {t('signal.ago', { time: mss(now - since) })}
-          </Text>
-        ) : null}
-      </Card>
-    </Screen>
+    <Text variant="footnote" tone="success">
+      {t('control.acked', { name: alert.acked_by ?? '', time: alert.acked_at ? clock(alert.acked_at) : '' })}
+    </Text>
   );
 }

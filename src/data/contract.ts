@@ -25,7 +25,8 @@ export type ApiErrorBody = { error: { code: string; message: string }; order_id?
 /**
  * `phone_login` (Sinov 2026-12-20): the kassa has `POST /v1/auth/login` (phone + PIN). Absent on older kassas.
  * `features_off` (2026-12-20): phone features this restaurant does not use (`purchases`, `batches`, and since
- * 2026-12-21 `calls`, `ratings` = no NFC tags: guest calls and ratings leave «Nazorat»); absent = none.
+ * 2026-12-21 `calls`, `ratings` = no NFC tags: guest calls and ratings leave «Nazorat»; since 2026-12-25 `sales`,
+ * `kitchen`, `cashier`, `stoplist`, `bron`, `report`, `bills`, see `Section` in `version.ts`); absent = none.
  * `staff_delete` (migration v20, 2026-12-20): staff soft delete — «Oʻchirish», «Oʻchirilganlar», «Qayta tiklash». Absent on
  * older kassas (they ignore `?status` and list everyone, so only this key tells).
  */
@@ -41,6 +42,8 @@ export type Health = {
   staff_delete?: boolean;
   /** Migration v21 (2026-12-21): `PUT /v1/push-token`. Absent on older kassas: no push from them. */
   push?: number;
+  /** «Stol boʻshadi» from the phone (2026-12-26, kassa setting `free_table`). Absent = bills are closed at the kassa. */
+  free_table?: boolean;
 };
 
 export type PairRequest = { code: string; name: string; kind: DeviceKind };
@@ -136,7 +139,10 @@ export type Table = {
   seats: number;
   open_order: OpenOrderRef | null;
   reservation?: TableReservation | null;
-  /** KULRANG (2026-12-20): the camera's state for the table while fresh; `xodim` = staff sitting there. Missing = normal. */
+  /**
+   * The camera's state for the table while fresh. KULRANG (2026-12-20): `xodim` = staff sitting there. 2026-12-26:
+   * `kutmoqda` = guests sat down and no waiter yet, `kechikdi` = the same past the time limit. Missing = normal.
+   */
   camera?: string;
 };
 export type Zone = { id: string; name: string; sort: number; tables: Table[] };

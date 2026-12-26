@@ -8,9 +8,10 @@ import { Pressable } from '@/components/atoms/pressable';
 import { Box, Row, Stack } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
 import type { ItemStatus, MenuItem, OrderItem, Table } from '@/data/contract';
-import { staffSeated } from '@/data/floor';
+import { guestsWaiting, isLongName, staffSeated } from '@/data/floor';
 import { useT, type Key } from '@/i18n';
 import type { Tone } from '@/theme';
+import { PLAIN_MAX_FONT_SCALE, usePlain } from '@/theme/plain';
 
 const STATUS_TONE: Record<ItemStatus, Tone> = { new: 'accent', started: 'warning', ready: 'success', served: 'neutral', void: 'danger' };
 
@@ -19,43 +20,75 @@ export function StatusBadge({ status }: { status: ItemStatus }) {
   return <Badge label={t(`status.${status}` as Key)} tone={STATUS_TONE[status]} />;
 }
 
+/** «Stol raqamsiz 13-kamera» takes all four in a narrow tile: «13-» and «kamera» stand on their own lines. */
+const LONG_NAME_LINES = 4;
+
+/** Guests wait for a waiter: framed, as a colleague's busy tile has the same soft amber. */
+const WAITING_LOOK = { waiting: 'border-2 border-warning bg-warning/15', late: 'border-2 border-danger bg-danger/15' } as const;
+const WAITING_TONE = { waiting: 'warning', late: 'danger' } as const;
+
 /**
  * Tier 3: one table in the hall grid — free (plain) or busy (accent, with the bill and waiter). KULRANG: where the camera
- * says staff sit there, the tile turns grey with «Xodim oʻtiribdi» (my own busy table keeps its accent).
+ * says staff sit there, the tile turns grey with «Xodim oʻtiribdi» (my own busy table keeps its accent). Where it says
+ * guests wait, «Mehmon kutmoqda» instead of «Boʻsh», amber, then red. `wide`: two in a row (`wideTiles`).
  */
-export function TableTile({ table, mine, onPress }: { table: Table; mine: boolean; onPress: () => void }) {
+export function TableTile({ table, mine, wide, onPress }: { table: Table; mine: boolean; wide?: boolean; onPress: () => void }) {
   const { t, sum } = useT();
+  const plain = usePlain();
   const order = table.open_order;
   // Kassa 0.1.14: a bron in its warning window shows on the table (it never locks it).
   const bron = table.reservation?.warn ? t('bron.tile', { time: table.reservation.time, guests: table.reservation.guests }) : null;
   const staff = staffSeated(table);
-  const look = order && mine ? 'bg-accent' : staff ? 'bg-label-tertiary/25' : order ? 'bg-warning/15' : 'bg-surface';
+  const waiting = guestsWaiting(table);
+  const long = plain && isLongName(table.name);
+  const look = order && mine ? 'bg-accent' : staff ? 'bg-label-tertiary/25' : order ? 'bg-warning/15' : waiting ? WAITING_LOOK[waiting] : 'bg-surface';
+  const state = t(order ? 'waiter.busy' : waiting ? 'signal.waiting' : 'waiter.free');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${table.name} ${order ? t('waiter.busy') : t('waiter.free')}${staff ? ` · ${t('waiter.staffSeated')}` : ''}${bron ? ` · ${bron}` : ''}`}
+      accessibilityLabel={`${table.name} ${state}${staff ? ` · ${t('waiter.staffSeated')}` : ''}${bron ? ` · ${bron}` : ''}`}
       onPress={onPress}
-      className={`min-h-table-tile w-table-tile grow justify-between rounded-lg p-md ${look}`}
+      className={`min-h-table-tile ${wide ? 'w-table-tile-wide' : 'w-table-tile'} grow justify-between rounded-lg p-md ${long ? 'gap-sm' : ''} ${look}`}
     >
-      <Text variant="hero" tone={order && mine ? 'onAccent' : 'default'} numberOfLines={1}>
+      {/* Plain mode: the whole table name at any text size — smaller letters, a long one on more lines — never «Stol raq…»,
+          which two tables would share. */}
+      <Text
+        variant={long ? 'title' : 'hero'}
+        tone={order && mine ? 'onAccent' : 'default'}
+        numberOfLines={long ? LONG_NAME_LINES : 1}
+        adjustsFontSizeToFit={plain}
+        minimumFontScale={plain ? 0.5 : undefined}
+      >
         {table.name}
       </Text>
       {order ? (
         <Stack gap="none">
           <Text variant="headline" tone={mine ? 'onAccent' : 'warning'} tabular numberOfLines={1}>
-            {sum(order.total)}
+            {plain ? t('waiter.busy') : sum(order.total)}
           </Text>
           <Text variant="footnote" tone={mine ? 'onAccent' : 'muted'} numberOfLines={1}>
             {order.waiter_name}
           </Text>
         </Stack>
+      ) : waiting ? (
+        // A line for each word; larger phone text gets smaller letters here, never «kutmoqd / a».
+        <Text variant="headline" tone={WAITING_TONE[waiting]} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={PLAIN_MAX_FONT_SCALE}>
+          {state}
+        </Text>
+      ) : plain ? (
+        <Stack gap="none">
+          <Text variant="headline">{state}</Text>
+          <Text variant="footnote" tone="muted">
+            {t('waiter.seats', { n: table.seats })}
+          </Text>
+        </Stack>
       ) : (
         <Text variant="footnote" tone="muted">
-          {t('waiter.free')} · {t('waiter.seats', { n: table.seats })}
+          {state} · {t('waiter.seats', { n: table.seats })}
         </Text>
       )}
       {staff ? (
-        <Text variant="footnote" tone={order && mine ? 'onAccent' : 'muted'} numberOfLines={1}>
+        <Text variant="footnote" tone={order && mine ? 'onAccent' : 'muted'} numberOfLines={plain ? 2 : 1}>
           {t('waiter.staffSeated')}
         </Text>
       ) : null}
@@ -137,6 +170,7 @@ export function OrderItemRow({ item, busy, serveAny, onServe, onVoid, photo }: O
  * portion and quantity. A stop-listed dish (sold out) stays in the list, greyed with «Tugagan», and cannot be picked. */
 export function MenuItemRow({ item, photo, onPress }: { item: MenuItem; photo?: ImageSourcePropType | null; onPress: () => void }) {
   const { t, sum, nameOf } = useT();
+  const plain = usePlain();
   const from = Math.min(...item.portions.map((p) => p.price));
   const stopped = item.stopped === true;
   return (
@@ -153,8 +187,8 @@ export function MenuItemRow({ item, photo, onPress }: { item: MenuItem; photo?: 
           {nameOf(item)}
         </Text>
         <Text variant="footnote" tone="muted" tabular>
-          {item.portions.length > 1 ? `${item.portions.length} × · ` : ''}
-          {sum(from)}
+          {item.portions.length > 1 && !plain ? `${item.portions.length} × · ` : ''}
+          {item.portions.length > 1 && plain ? t('menu.from', { sum: sum(from) }) : sum(from)}
         </Text>
       </Box>
       {stopped ? <Badge label={t('menu.stopped')} tone="danger" /> : <Icon name="add" size="lg" tone="accent" />}
@@ -180,7 +214,13 @@ export function CartBar({ count, total, onPress }: { count: number; total: numbe
   );
 }
 
-const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'] as const;
+/** Three columns, as on a phone and a cash machine: the fingers know where a digit is. */
+const PIN_ROWS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['del', '0', 'ok'],
+] as const;
 /** The kassa accepts PINs of 4 to 8 digits. */
 export const PIN_MIN = 4;
 export const PIN_MAX = 8;
@@ -197,26 +237,33 @@ export function PinPad({ length, onDigit, onDelete, onSubmit, busy }: PinPadProp
           <Box key={i} className={`h-md w-md rounded-full ${i < length ? 'bg-accent' : 'bg-surface-sunken'}`} />
         ))}
       </Row>
-      <Row wrap gap="md" justify="center" className="max-w-page w-full">
-        {PIN_KEYS.map((key) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={key === 'del' ? 'delete' : key === 'ok' ? 'OK' : key}
-            disabled={key === 'ok' ? length < PIN_MIN || busy : false}
-            onPress={() => (key === 'del' ? onDelete() : key === 'ok' ? onSubmit() : onDigit(key))}
-            className={`h-kitchen-button w-kitchen-button items-center justify-center rounded-full ${key === 'ok' ? 'bg-accent' : 'bg-surface'}`}
-          >
-            {key === 'del' ? (
-              <Icon name="backspace" size="lg" />
-            ) : key === 'ok' ? (
-              <Icon name="check" size="lg" tone="onAccent" />
-            ) : (
-              <Text variant="hero">{key}</Text>
-            )}
-          </Pressable>
+      <Stack gap="md">
+        {PIN_ROWS.map((row) => (
+          <Row key={row[0]} gap="xl" justify="center">
+            {row.map((key) => (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                accessibilityLabel={key === 'del' ? 'delete' : key === 'ok' ? 'OK' : key}
+                disabled={key === 'ok' ? length < PIN_MIN || busy : false}
+                onPress={() => (key === 'del' ? onDelete() : key === 'ok' ? onSubmit() : onDigit(key))}
+                className={`h-kitchen-button w-kitchen-button items-center justify-center rounded-full ${key === 'ok' ? 'bg-accent' : 'bg-surface'}`}
+              >
+                {key === 'del' ? (
+                  <Icon name="backspace" size="lg" />
+                ) : key === 'ok' ? (
+                  <Icon name="check" size="lg" tone="onAccent" />
+                ) : (
+                  // The digit stays inside its round key at any text size of the phone.
+                  <Text variant="hero" maxFontSizeMultiplier={PLAIN_MAX_FONT_SCALE}>
+                    {key}
+                  </Text>
+                )}
+              </Pressable>
+            ))}
+          </Row>
         ))}
-      </Row>
+      </Stack>
     </Stack>
   );
 }

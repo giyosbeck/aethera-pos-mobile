@@ -10,7 +10,7 @@ import { ApiError } from './http';
 import { filterMenu, hasStopList } from './menu';
 import { allowedSegments, routeFor } from './route';
 import { canSell, countDiff, parseCount, stationDay } from './sales';
-import { defaultPin, manageableRoles, staffBody, type StaffDraft } from './staff';
+import { defaultPin, manageableRoles, offeredRoles, staffBody, type StaffDraft } from './staff';
 import { canStop, canVoidItem, EMPTY, isExpired, modeForRole } from './session-store';
 import { featuresOff } from './version';
 import { ru, uz } from '../i18n/dictionary';
@@ -228,21 +228,21 @@ describe('i18n', () => {
     expect(Object.values(uz).filter((s) => /[og]'/i.test(s))).toEqual([]);
   });
   it('fills placeholders and groups money like the receipt', () => {
-    expect(translate('uz', 'common.sum', { amount: groupDigits(1234500) })).toBe('1 234 500 soʻm');
+    expect(translate('uz', 'common.sum', { amount: groupDigits(1234500) })).toBe('1\u00A0234\u00A0500 soʻm');
     expect(translate('ru', 'order.title', { table: 'A2' })).toBe('Стол A2');
-    // Sinov names tables «Stol 05-1»: no «Stol 05-1-stol» where the text says «stol» itself, the name kept elsewhere
-    expect(translate('uz', 'call.title', { table: 'Stol 05-1' })).toBe('05-1-stol chaqiryapti');
-    expect(translate('ru', 'call.title', { table: 'Stol 05-1' })).toBe('Стол 05-1 зовёт');
-    // owner's wording for the waiter (kutilmalar E-6): «N-stolga mehmon oʻtirdi»
-    expect(translate('uz', 'control.seatedTitle', { table: 'Stol 05-1' })).toBe('05-1-stolga mehmon oʻtirdi');
+    // Sinov names tables «Stol 05-1»: that name as it is in every text (PM 2026-12-26), never «Stol 05-1-stol»
+    expect(translate('uz', 'call.title', { table: 'Stol 05-1' })).toBe('Stol 05-1 chaqiryapti');
+    expect(translate('ru', 'call.title', { table: 'Stol 05-1' })).toBe('Stol 05-1 зовёт');
+    expect(translate('uz', 'control.seatedTitle', { table: 'Stol 05-1' })).toBe('Stol 05-1: mehmon oʻtirdi');
+    // owner's wording for the waiter (kutilmalar E-6), where the table is only a number
     expect(translate('uz', 'control.seatedTitle', { table: '3' })).toBe('3-stolga mehmon oʻtirdi');
-    expect(translate('ru', 'control.seatedTitle', { table: 'Stol 05-1' })).toBe('Стол 05-1: гости сели');
+    expect(translate('ru', 'control.seatedTitle', { table: 'Stol 05-1' })).toBe('Stol 05-1: гости сели');
     expect(translate('uz', 'call.title', { table: '3' })).toBe('3-stol chaqiryapti');
     expect(translate('uz', 'call.title', { table: 'Stolovaya' })).toBe('Stolovaya-stol chaqiryapti'); // a word, not «Stol …»
     // both report sections name a table the same way, whatever the kassa calls it
-    expect(translate('uz', 'report.slowTable', { table: 'Stol 05-1', n: 2, avg: '9:00', max: '12:00' })).toBe('05-1-stol · 2 ta · oʻrtacha 9:00 · eng uzoq 12:00');
+    expect(translate('uz', 'report.slowTable', { table: 'Stol 05-1', n: 2, avg: '9:00', max: '12:00' })).toBe('Stol 05-1 · 2 ta · oʻrtacha 9:00 · eng uzoq 12:00');
     expect(translate('uz', 'report.slowTable', { table: '1', n: 1, avg: '0:02', max: '0:02' })).toBe('1-stol · 1 ta · oʻrtacha 0:02 · eng uzoq 0:02');
-    expect(translate('uz', 'report.worst', { table: 'Stol 05-1', item: 'Osh', waiter: '—', time: '12:00 (13:05)' })).toBe('05-1-stol · Osh · — · 12:00 (13:05)');
+    expect(translate('uz', 'report.worst', { table: 'Stol 05-1', item: 'Osh', waiter: '—', time: '12:00 (13:05)' })).toBe('Stol 05-1 · Osh · — · 12:00 (13:05)');
   });
 });
 
@@ -609,8 +609,31 @@ describe('home for every role', () => {
     expect(hubTiles(person('manager'), all, featuresOff(undefined))).toContain('batches');
   });
 
-  it('shows neither switchable tile until the kassa has said, so one never vanishes under a finger', () => {
-    expect(hubTiles(person('manager'), all, undefined)).toEqual(['stopList', 'staff', 'control', 'waiter', 'kitchen']);
+  it('shows no switchable tile until the kassa has said, so one never vanishes under a finger; the waiter mode is always there', () => {
+    expect(hubTiles(person('manager'), all, undefined)).toEqual(['staff', 'control', 'waiter']);
+    expect(hubTiles(person('cashier'), all, undefined)).toEqual(['waiter']);
+  });
+
+  it('leaves Sinov only table and waiter control (owner 2026-12-25): Xodimlar, Nazorat and the waiter mode', () => {
+    const off = new Set(['purchases', 'batches', 'kitchen', 'stoplist', 'sales', 'bron', 'report', 'bills', 'cashier']);
+    for (const role of ['manager', 'admin']) expect(hubTiles(person(role), all, off)).toEqual(['staff', 'control', 'waiter']);
+  });
+});
+
+describe('role chips in the Xodimlar form', () => {
+  const roles = manageableRoles({ id: 'a', name: 'Direktor', role: 'admin' }, 2);
+
+  it('offers every role where the restaurant switched nothing off (Namuna)', () => {
+    expect(offeredRoles(roles, new Set())).toEqual(roles);
+  });
+
+  it('offers no cook and no cashier where iiko does the kitchen and the till; the waiter comes first', () => {
+    expect(offeredRoles(roles, new Set(['kitchen', 'cashier']))).toEqual(['waiter', 'manager']);
+    expect(offeredRoles(roles, undefined)).toEqual(['waiter', 'manager']);
+  });
+
+  it('keeps the role of a person who already has it, so opening the form never leaves them without one', () => {
+    expect(offeredRoles(roles, new Set(['kitchen', 'cashier']), 'cook')).toEqual(['waiter', 'cook', 'manager']);
   });
 });
 
@@ -636,6 +659,7 @@ describe('kitchen home buttons', () => {
   it('drops the cook\'s Zagotovka where the restaurant switched it off, keeping Stop-list and Sozlamalar', () => {
     const cook = { id: 'k', name: 'Oshpaz', role: 'cook', station: 'oshxona' } as Staff;
     expect(kitchenActions(cook, kassa, new Set(['batches']))).toEqual(['stopList', 'settings']);
+    expect(kitchenActions(cook, kassa, new Set(['batches', 'stoplist']))).toEqual(['settings']);
   });
 });
 

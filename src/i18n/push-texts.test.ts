@@ -25,5 +25,5 @@ it.each(LANGS.flatMap((lang) => (Object.keys(texts.bodies) as BodyKey[]).map((ke
 });
 
 it('covers a table named with the word, a bare number, a joined table and a name', () => {
-  expect(Object.keys(texts.titles['ready.title'].uz)).toEqual(['29', 'Stol 29', 'Stol 106-107', 'VIP']);
+  expect(Object.keys(texts.titles['ready.title'].uz)).toEqual(['29', 'Stol 29', 'Stol 106-107', 'Stol raqamsiz 1-kamera', 'VIP']);
 });

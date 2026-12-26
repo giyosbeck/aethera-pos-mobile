@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { BackHandler, useWindowDimensions } from 'react-native';
 
 import { Button } from '@/components/atoms/button';
 import { Chip, IconButton, Stepper } from '@/components/atoms/controls';
+import { NotificationsOff } from '@/components/domain/notifications-off';
 import { StatusBadge, TableTile } from '@/components/domain/waiter';
 import { Banner } from '@/components/molecules/banner';
 import { Card, ChipRow, EmptyState, SectionTitle } from '@/components/molecules/basics';
@@ -17,13 +19,15 @@ import { canBook, useBronSupported } from '@/data/bron';
 import { waiterOwnsCall } from '@/data/changes';
 import type { Call, Order, Table } from '@/data/contract';
 import { canControl } from '@/data/control';
-import { cameraRefresh } from '@/data/floor';
-import { isApiError } from '@/data/http';
+import { cameraRefresh, inOrder, waitingTables, wideTiles } from '@/data/floor';
+import { isApiError, isNetworkError } from '@/data/http';
 import { useSession } from '@/data/session';
+import { modeForRole } from '@/data/session-store';
 import { useSupported } from '@/data/support';
-import { SERVE_ANY_SINCE, useKassaAtLeast } from '@/data/version';
+import { SERVE_ANY_SINCE, useFeaturesOff, useKassaAtLeast } from '@/data/version';
 import { useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 
 type View = 'tables' | 'orders';
 
@@ -33,7 +37,21 @@ const readyCount = (orders: Order[]) => orders.reduce((n, o) => n + o.items.filt
 export default function WaiterHome() {
   const { t, sum, nameOf } = useT();
   const router = useRouter();
-  const { api, saved } = useSession();
+  const { api, saved, setMode } = useSession();
+  const plain = usePlain();
+  // Plain mode, manager and director: back to the home page, where «Nazorat» and «Sozlamalar» have their own big rows.
+  const toHome = plain && saved.staff !== null && modeForRole(saved.staff.role) === null;
+  // Android's own back does what the arrow does; without this it closed the app. Only while this page is the open one.
+  useFocusEffect(
+    useCallback(() => {
+      if (!toHome) return undefined;
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        void setMode(null);
+        return true;
+      });
+      return () => back.remove();
+    }, [toHome, setMode]),
+  );
   const control = useSupported('alerts', canControl(saved.staff)); // 🎥 only where the kassa has «Nazorat»
   useKassaAtLeast(SERVE_ANY_SINCE); // read now, so an order opens with «Olib bordim» settled
   const [view, setView] = useState<View>('tables');
@@ -42,6 +60,9 @@ export default function WaiterHome() {
   const [step, setStep] = useState<'warn' | 'guests'>('guests');
   const [guests, setGuests] = useState(2);
   const bron = useBronSupported(canBook(saved.staff));
+  // «Bron» switched off: a reservation still in the kassa is not shown and asks nothing when its table is opened.
+  const bronOff = useFeaturesOff()?.has('bron') === true;
+  const seen = (table: Table): Table => (bronOff ? { ...table, reservation: null } : table);
 
   useReadyAlerts((item) => ({
     title: t('ready.title', { table: item.table_name }),
@@ -63,6 +84,10 @@ export default function WaiterHome() {
 
   const tables = useQuery({ queryKey: keys.tables, queryFn: api.tables, refetchInterval: (query) => cameraRefresh(query.state.data) });
   const mine = useQuery({ queryKey: keys.myOrders, queryFn: api.myOrders });
+  // Plain mode: known before a table opens, so a restaurant without a menu yet never shows «Taom qoʻshish» for a moment.
+  useQuery({ queryKey: keys.menu, queryFn: api.menu, staleTime: 60_000, enabled: plain });
+  const { width, fontScale } = useWindowDimensions();
+  const wide = plain && wideTiles(tables.data, width, fontScale);
   const myOrders = mine.data?.orders ?? [];
   const ready = readyCount(myOrders);
 
@@ -104,6 +129,12 @@ export default function WaiterHome() {
     setGuests(Math.min(2, table.seats || 2));
     setOpening(table);
   };
+  const tile = (table: Table) => (
+    <TableTile key={table.id} table={table} mine={table.open_order?.waiter_id === saved.staff?.id} wide={wide} onPress={() => onTable(table)} />
+  );
+  const zones = inOrder(tables.data?.zones ?? []);
+  // Guests nobody came to yet, above the halls: a grouped notification opens only the app, and its messages are gone.
+  const waiting = waitingTables(zones);
   const warning = opening?.reservation?.warn ? opening.reservation : null;
   // «Keldi» refused for something only the Bron screen fixes (a sold-out held dish, a bill on the table): say it in
   // full — the kassa's message names every dish — and send the waiter there, on the bron's day.
@@ -117,11 +148,15 @@ export default function WaiterHome() {
     <Screen
       title={view === 'tables' ? t('waiter.tables') : t('waiter.myOrders')}
       subtitle={saved.staff?.name}
+      // Plain mode: a manager or the director came here from their home page; the arrow leads back, not Sozlamalar.
+      onBack={toHome ? () => void setMode(null) : undefined}
       actions={
-        <Row gap="sm">
-          {control ? <IconButton icon="control" label={t('control.title')} onPress={() => router.push('/control')} /> : null}
-          <IconButton icon="settings" label={t('settings.title')} onPress={() => router.push('/settings')} />
-        </Row>
+        toHome ? null : (
+          <Row gap="sm">
+            {control ? <IconButton icon="control" label={t('control.title')} onPress={() => router.push('/control')} /> : null}
+            <IconButton icon="settings" label={t('settings.title')} onPress={() => router.push('/settings')} />
+          </Row>
+        )
       }
       toolbar={
         <ChipRow>
@@ -136,6 +171,7 @@ export default function WaiterHome() {
         </ChipRow>
       }
     >
+      <NotificationsOff />
       {myCalls.map((call) => (
         <Banner
           key={call.id}
@@ -148,20 +184,27 @@ export default function WaiterHome() {
       {callDone.error ? <Banner tone="danger" message={messageOf(callDone.error, t)} /> : null}
       {view === 'tables' ? (
         <>
-          {tables.error ? <Banner tone="danger" message={messageOf(tables.error, t)} /> : null}
-          {(tables.data?.zones ?? [])
-            .slice()
-            .sort((a, b) => a.sort - b.sort)
-            .map((zone) => (
-              <Stack key={zone.id} gap="sm">
-                <SectionTitle title={zone.name} />
-                <Row wrap gap="sm" align="stretch">
-                  {zone.tables.map((table) => (
-                    <TableTile key={table.id} table={table} mine={table.open_order?.waiter_id === saved.staff?.id} onPress={() => onTable(table)} />
-                  ))}
-                </Row>
-              </Stack>
-            ))}
+          {/* Plain mode: the strip on top already says that there is no connection; here only where the tables went. */}
+          {tables.error && !(plain && isNetworkError(tables.error)) ? <Banner tone="danger" message={messageOf(tables.error, t)} /> : null}
+          {plain && isNetworkError(tables.error) && !tables.data ? <EmptyState icon="wifiOff" message={t('waiter.tablesOffline')} /> : null}
+          {plain && tables.isPending ? <Text variant="body" tone="muted">{t('common.loading')}</Text> : null}
+          {plain && tables.data?.zones.every((zone) => zone.tables.length === 0) ? <EmptyState icon="table" message={t('waiter.noTables')} /> : null}
+          {waiting.length > 0 ? (
+            <Stack gap="sm">
+              <SectionTitle title={t('signal.waiting')} />
+              <Row wrap gap="sm" align="stretch">
+                {waiting.map(seen).map(tile)}
+              </Row>
+            </Stack>
+          ) : null}
+          {zones.map((zone) => (
+            <Stack key={zone.id} gap="sm">
+              <SectionTitle title={zone.name} />
+              <Row wrap gap="sm" align="stretch">
+                {zone.tables.map(seen).map(tile)}
+              </Row>
+            </Stack>
+          ))}
         </>
       ) : myOrders.length === 0 ? (
         <EmptyState icon="receipt" message={t('waiter.noOrders')} />
@@ -176,9 +219,11 @@ export default function WaiterHome() {
               className={readyItems.length > 0 ? 'border-2 border-success' : ''}
             >
               <Row justify="space-between">
-                <Text variant="title">{t('order.title', { table: order.table_name })}</Text>
+                <Text variant="title" shrink={plain}>
+                  {t('order.title', { table: order.table_name })}
+                </Text>
                 <Text variant="headline" tabular>
-                  {sum(order.total)}
+                  {plain && order.total === 0 ? t('waiter.busy') : sum(order.total)}
                 </Text>
               </Row>
               {order.items

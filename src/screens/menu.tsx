@@ -19,12 +19,14 @@ import { keys } from '@/data/api';
 import { bronAddTo, bronCartKey, bronFromParams, isLaterDay, orderableLater, shortDay, toReservationRequest } from '@/data/bron';
 import { cartCount, cartTotal, toRequest, type CartLine } from '@/data/cart';
 import { useCart } from '@/data/cart-store';
+import { isNetworkError } from '@/data/http';
 import type { MenuItem } from '@/data/contract';
-import { filterMenu } from '@/data/menu';
+import { filterMenu, isMenuEmpty } from '@/data/menu';
 import { menuPhotos } from '@/data/menu-photo';
 import { useSession } from '@/data/session';
 import { useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
+import { usePlain } from '@/theme/plain';
 
 /**
  * The menu for one order: category chips + search, a sheet per dish (portion, quantity, note), the cart, send. A dish
@@ -39,6 +41,7 @@ export default function MenuScreen() {
   const bron = bronFromParams(params);
   const addTo = bronAddTo(params);
   const { t, sum, nameOf } = useT();
+  const plain = usePlain();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { api, saved } = useSession();
@@ -137,7 +140,8 @@ export default function MenuScreen() {
       }
       onBack={() => router.back()}
       scroll={false}
-      actions={<IconButton icon="mic" label={t('voice.title')} onPress={() => setVoiceOpen(true)} />}
+      // Plain mode without a menu yet: there is nothing a voice order could find.
+      actions={plain && isMenuEmpty(menu.data) ? null : <IconButton icon="mic" label={t('voice.title')} onPress={() => setVoiceOpen(true)} />}
       toolbar={
         <Stack gap="none">
           <Box px="lg">
@@ -167,8 +171,12 @@ export default function MenuScreen() {
         top={
           menu.error ? (
             <Banner tone="danger" message={messageOf(menu.error, t)} />
+          ) : plain && menu.isPending ? (
+            <Text variant="body" tone="muted">
+              {t('common.loading')}
+            </Text>
           ) : menu.data && items.length === 0 ? (
-            <EmptyState icon="search" message={t('menu.nothing', { q: query })} />
+            <EmptyState icon="search" message={plain && query.trim() === '' ? t('menu.empty') : t('menu.nothing', { q: query })} />
           ) : null
         }
       >
@@ -217,7 +225,7 @@ export default function MenuScreen() {
                     : t('bron.book')
                   : t('cart.send', { sum: sum(cartTotal(cart)) })
             }
-            icon={bron ? 'calendar' : 'send'}
+            icon={bron ? 'calendar' : plain ? 'check' : 'send'}
             size="lg"
             disabled={count === 0 && (!bron || addTo !== null)}
             loading={submit.isPending}
@@ -226,7 +234,14 @@ export default function MenuScreen() {
           />
         }
       >
-        {submit.error ? <Banner tone="danger" message={messageOf(submit.error, t)} /> : null}
+        {submit.error ? (
+          <Banner tone="danger" message={plain && !bron && isNetworkError(submit.error) ? t('cart.notSaved') : messageOf(submit.error, t)} />
+        ) : null}
+        {plain && !bron && !submit.error ? (
+          <Text variant="body" tone="muted">
+            {t('cart.keepNote')}
+          </Text>
+        ) : null}
         {bron && !addTo && count === 0 ? (
           <Text variant="callout" tone="muted">
             {t('bron.noDishes')}

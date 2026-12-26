@@ -24,6 +24,8 @@ const sizes = {
   'dish-thumb': 56,
   /** A table tile in the waiter's hall grid. */
   'table-tile': 104,
+  /** The same tile where long table names need the room: two in a row on a phone, not three. */
+  'table-tile-wide': 156,
   /** The widest a page's content gets on a wide screen (a desktop browser): a readable column, centred. */
   page: 720,
   control: 52,

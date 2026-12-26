@@ -113,6 +113,8 @@ export function createApi(transport: Transport, auth: Auth) {
     myOrders: () => get<OrdersResponse>('/v1/orders?status=open&mine=1'),
     openOrder: (tableId: string, guests: number) => post<Order>('/v1/orders', { table_id: tableId, guests }),
     addItems: (orderId: string, body: AddItemsRequest) => post<Order>(`/v1/orders/${encodeURIComponent(orderId)}/items`, body),
+    /** «Stol boʻshadi» (health `free_table`): ends the bill with no payment; sent again, answers the same bill. */
+    freeTable: (orderId: string) => post<Order>(`/v1/orders/${encodeURIComponent(orderId)}/free`),
     setItemStatus: (itemId: string, body: ItemStatusRequest) =>
       post<Order>(`/v1/order-items/${encodeURIComponent(itemId)}/status`, body),
     queue: (station: StationFilter) => get<QueueResponse>(`/v1/kitchen/queue?station=${station}`),
