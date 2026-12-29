@@ -6,11 +6,11 @@ import { BackHandler, useWindowDimensions } from 'react-native';
 import { Button } from '@/components/atoms/button';
 import { Chip, IconButton, Stepper } from '@/components/atoms/controls';
 import { NotificationsOff } from '@/components/domain/notifications-off';
-import { StatusBadge, TableTile } from '@/components/domain/waiter';
+import { StatusBadge, TableTile, TileGrid } from '@/components/domain/waiter';
 import { Banner } from '@/components/molecules/banner';
 import { Card, ChipRow, EmptyState, SectionTitle } from '@/components/molecules/basics';
 import { Sheet } from '@/components/molecules/sheet';
-import { Row, Stack } from '@/components/primitives/box';
+import { Box, Row, Stack } from '@/components/primitives/box';
 import { Text } from '@/components/primitives/text';
 import { Screen } from '@/components/templates/screen';
 import { useCallAlerts, useReadyAlerts, useSeatedAlerts } from '@/data/alerts';
@@ -19,7 +19,7 @@ import { canBook, useBronSupported } from '@/data/bron';
 import { waiterOwnsCall } from '@/data/changes';
 import type { Call, Order, Table } from '@/data/contract';
 import { canControl } from '@/data/control';
-import { cameraRefresh, inOrder, waitingTables, wideTiles } from '@/data/floor';
+import { cameraRefresh, hallToTell, inOrder, waitingTables, wideTiles } from '@/data/floor';
 import { isApiError, isNetworkError } from '@/data/http';
 import { useSession } from '@/data/session';
 import { modeForRole } from '@/data/session-store';
@@ -136,6 +136,7 @@ export default function WaiterHome() {
   // Guests nobody came to yet, above the halls: a grouped notification opens only the app, and its messages are gone.
   const waiting = waitingTables(zones);
   const warning = opening?.reservation?.warn ? opening.reservation : null;
+  const openingHall = opening ? hallToTell(tables.data, opening.id) : null;
   // «Keldi» refused for something only the Bron screen fixes (a sold-out held dish, a bill on the table): say it in
   // full — the kassa's message names every dish — and send the waiter there, on the bron's day.
   const fixHint = isApiError(arrived.error, 'bron_unavailable') ? 'bron.unavailableHint' : isApiError(arrived.error, 'table_busy') ? 'bron.busyHint' : null;
@@ -177,7 +178,7 @@ export default function WaiterHome() {
           key={call.id}
           tone="warning"
           icon="bell"
-          message={t('call.banner', { table: call.table_name, what: callText(call) })}
+          message={[hallToTell(tables.data, call.table_id), t('call.banner', { table: call.table_name, what: callText(call) })].filter(Boolean).join(', ')}
           action={{ title: t('call.done'), onPress: () => callDone.mutate(call) }}
         />
       ))}
@@ -192,17 +193,13 @@ export default function WaiterHome() {
           {waiting.length > 0 ? (
             <Stack gap="sm">
               <SectionTitle title={t('signal.waiting')} />
-              <Row wrap gap="sm" align="stretch">
-                {waiting.map(seen).map(tile)}
-              </Row>
+              <TileGrid wide={wide}>{waiting.map(seen).map(tile)}</TileGrid>
             </Stack>
           ) : null}
           {zones.map((zone) => (
             <Stack key={zone.id} gap="sm">
               <SectionTitle title={zone.name} />
-              <Row wrap gap="sm" align="stretch">
-                {zone.tables.map(seen).map(tile)}
-              </Row>
+              <TileGrid wide={wide}>{zone.tables.map(seen).map(tile)}</TileGrid>
             </Stack>
           ))}
         </>
@@ -211,19 +208,25 @@ export default function WaiterHome() {
       ) : (
         myOrders.map((order) => {
           const readyItems = order.items.filter((i) => i.status === 'ready');
+          const hall = hallToTell(tables.data, order.table_id);
           return (
             <Card
               key={order.id}
               onPress={() => goOrder(order.id)}
-              accessibilityLabel={t('order.title', { table: order.table_name })}
+              accessibilityLabel={`${t('order.title', { table: order.table_name })}${hall ? ` · ${hall}` : ''}`}
               className={readyItems.length > 0 ? 'border-2 border-success' : ''}
             >
               <Row justify="space-between">
-                <Text variant="title" shrink={plain}>
-                  {t('order.title', { table: order.table_name })}
-                </Text>
+                <Box shrink>
+                  <Text variant="title">{t('order.title', { table: order.table_name })}</Text>
+                  {hall ? (
+                    <Text variant="footnote" tone="muted">
+                      {hall}
+                    </Text>
+                  ) : null}
+                </Box>
                 <Text variant="headline" tabular>
-                  {plain && order.total === 0 ? t('waiter.busy') : sum(order.total)}
+                  {order.total === 0 ? t(plain ? 'waiter.busy' : 'waiter.noDishes') : sum(order.total)}
                 </Text>
               </Row>
               {order.items
@@ -260,6 +263,11 @@ export default function WaiterHome() {
           )
         }
       >
+        {openingHall ? (
+          <Text variant="headline" tone="muted">
+            {openingHall}
+          </Text>
+        ) : null}
         {warning && step === 'warn' ? (
           <>
             {arrived.error ? (

@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/atoms/button';
-import { Chip, IconButton, Stepper } from '@/components/atoms/controls';
+import { Chip, Fab, Stepper } from '@/components/atoms/controls';
 import { Input } from '@/components/atoms/input';
 import { playSuccess } from '@/components/atoms/pressable';
 import { VoiceOrderSheet } from '@/components/domain/voice-order';
@@ -21,15 +21,16 @@ import { cartCount, cartTotal, toRequest, type CartLine } from '@/data/cart';
 import { useCart } from '@/data/cart-store';
 import { isNetworkError } from '@/data/http';
 import type { MenuItem } from '@/data/contract';
-import { filterMenu, isMenuEmpty } from '@/data/menu';
+import { filterMenu, isMenuEmpty, soldOutLast } from '@/data/menu';
 import { menuPhotos } from '@/data/menu-photo';
 import { useSession } from '@/data/session';
+import { speechEngine } from '@/data/voice/engine';
 import { useT } from '@/i18n';
 import { messageOf } from '@/i18n/errors';
 import { usePlain } from '@/theme/plain';
 
 /**
- * The menu for one order: category chips + search, a sheet per dish (portion, quantity, note), the cart, send. A dish
+ * The menu for one order: category chips + search, a sheet per dish (portion, quantity), the big mic, the cart, send. A dish
  * shows its photo when the kassa has one; the list mounts only the rows near the screen, so photos load as it scrolls.
  * Bron mode (kassa 0.1.14, `id` = «bron» + the header in the params): the same picking, then «Bronni tasdiqlash» posts
  * the header and the dishes in one call; nothing goes to a kitchen until «Keldi». With `addTo` (a booked bron's id) the
@@ -51,9 +52,10 @@ export default function MenuScreen() {
   const [picked, setPicked] = useState<MenuItem | null>(null);
   const [portionId, setPortionId] = useState('');
   const [qty, setQtyState] = useState(1);
-  const [comment, setComment] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  // An app or a phone without the engine cannot listen: no mic there at all.
+  const [canListen] = useState(() => speechEngine() !== null);
 
   const menu = useQuery({ queryKey: keys.menu, queryFn: api.menu, staleTime: 60_000 });
   // Bron for a later day: today's stop-list does not apply (the kassa takes it and re-checks at «Keldi»). The kassa's
@@ -63,7 +65,7 @@ export default function MenuScreen() {
   const sorted = useMemo(() => (menu.data?.categories ?? []).slice().sort((a, b) => a.sort - b.sort), [menu.data]);
   const laterCategories = useMemo(() => sorted.map((c) => ({ ...c, items: c.items.map(orderableLater) })), [sorted]);
   const categories = later ? laterCategories : sorted;
-  const items = useMemo(() => filterMenu(categories, category, query), [categories, category, query]);
+  const items = useMemo(() => soldOutLast(filterMenu(categories, category, query)), [categories, category, query]);
   const photoOf = useMemo(() => menuPhotos(menu.data, saved), [menu.data, saved]);
   const allItems = useMemo(() => categories.flatMap((c) => c.items), [categories]);
 
@@ -108,13 +110,12 @@ export default function MenuScreen() {
     setPicked(item);
     setPortionId(item.portions[0]?.id ?? '');
     setQtyState(1);
-    setComment('');
   };
 
   const portion = picked?.portions.find((p) => p.id === portionId);
   const addPicked = () => {
     if (!picked || !portion) return;
-    add({ menuItemId: picked.id, portionId: portion.id, nameUz: picked.name_uz, nameRu: picked.name_ru, label: portion.label, price: portion.price, qty, comment });
+    add({ menuItemId: picked.id, portionId: portion.id, nameUz: picked.name_uz, nameRu: picked.name_ru, label: portion.label, price: portion.price, qty, comment: '' });
     setPicked(null);
   };
 
@@ -126,6 +127,8 @@ export default function MenuScreen() {
   };
 
   const count = cartCount(cart);
+  // A menu not entered yet has nothing a voice order could find.
+  const mic = canListen && menu.data !== undefined && !isMenuEmpty(menu.data);
   return (
     <Screen
       title={
@@ -140,8 +143,7 @@ export default function MenuScreen() {
       }
       onBack={() => router.back()}
       scroll={false}
-      // Plain mode without a menu yet: there is nothing a voice order could find.
-      actions={plain && isMenuEmpty(menu.data) ? null : <IconButton icon="mic" label={t('voice.title')} onPress={() => setVoiceOpen(true)} />}
+      floating={mic ? <Fab icon="mic" label={t('voice.title')} onPress={() => setVoiceOpen(true)} /> : null}
       toolbar={
         <Stack gap="none">
           <Box px="lg">
@@ -168,6 +170,7 @@ export default function MenuScreen() {
       <ItemList
         items={items}
         keyOf={(item) => item.id}
+        underFab={mic}
         top={
           menu.error ? (
             <Banner tone="danger" message={messageOf(menu.error, t)} />
@@ -196,7 +199,7 @@ export default function MenuScreen() {
             </Text>
             <Row wrap gap="sm">
               {picked.portions.map((p) => (
-                <Chip key={p.id} label={`${p.label} · ${sum(p.price)}`} selected={p.id === portionId} onPress={() => setPortionId(p.id)} />
+                <Chip key={p.id} wrap label={`${p.label} · ${sum(p.price)}`} selected={p.id === portionId} onPress={() => setPortionId(p.id)} />
               ))}
             </Row>
           </Stack>
@@ -205,7 +208,6 @@ export default function MenuScreen() {
           {t('menu.qty')}
         </Text>
         <Stepper value={qty} onChange={setQtyState} label={t('menu.qty')} />
-        <Input accessibilityLabel={t('menu.comment')} placeholder={t('menu.comment')} value={comment} onChangeText={setComment} />
       </Sheet>
 
       <VoiceOrderSheet visible={voiceOpen} items={allItems} photoOf={photoOf} onClose={() => setVoiceOpen(false)} onAdd={addVoice} />

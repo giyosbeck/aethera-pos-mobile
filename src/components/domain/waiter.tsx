@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ImageSourcePropType } from 'react-native';
 
 import { Badge } from '@/components/atoms/badge';
@@ -63,8 +64,10 @@ export function TableTile({ table, mine, wide, onPress }: { table: Table; mine: 
       </Text>
       {order ? (
         <Stack gap="none">
-          <Text variant="headline" tone={mine ? 'onAccent' : 'warning'} tabular numberOfLines={1}>
-            {plain ? t('waiter.busy') : sum(order.total)}
+          {/* The whole amount at any length («1 118 800 soʻm»), in smaller letters. Without a dish «0 soʻm» says nothing:
+              the kassa's tile says «taom yoʻq» there too. */}
+          <Text variant="headline" tone={mine ? 'onAccent' : 'warning'} tabular numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {plain ? t('waiter.busy') : order.total === 0 ? t('waiter.noDishes') : sum(order.total)}
           </Text>
           <Text variant="footnote" tone={mine ? 'onAccent' : 'muted'} numberOfLines={1}>
             {order.waiter_name}
@@ -98,6 +101,21 @@ export function TableTile({ table, mine, wide, onPress }: { table: Table; mine: 
         </Text>
       ) : null}
     </Pressable>
+  );
+}
+
+/** The most tiles one row holds (three, `w-table-tile`). */
+const TILES_IN_ROW = 3;
+
+/** Tier 3: a hall's tiles. Empty places close the last row, so a tile left alone there keeps the others' width. */
+export function TileGrid({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  return (
+    <Row wrap gap="sm" align="stretch">
+      {children}
+      {Array.from({ length: TILES_IN_ROW - 1 }, (_, i) => (
+        <Box key={`place-${i}`} className={`h-0 ${wide ? 'w-table-tile-wide' : 'w-table-tile'} grow`} />
+      ))}
+    </Row>
   );
 }
 
@@ -170,8 +188,8 @@ export function OrderItemRow({ item, busy, serveAny, onServe, onVoid, photo }: O
  * portion and quantity. A stop-listed dish (sold out) stays in the list, greyed with «Tugagan», and cannot be picked. */
 export function MenuItemRow({ item, photo, onPress }: { item: MenuItem; photo?: ImageSourcePropType | null; onPress: () => void }) {
   const { t, sum, nameOf } = useT();
-  const plain = usePlain();
-  const from = Math.min(...item.portions.map((p) => p.price));
+  const prices = item.portions.map((p) => p.price);
+  const from = Math.min(...prices);
   const stopped = item.stopped === true;
   return (
     <Pressable
@@ -187,8 +205,7 @@ export function MenuItemRow({ item, photo, onPress }: { item: MenuItem; photo?: 
           {nameOf(item)}
         </Text>
         <Text variant="footnote" tone="muted" tabular>
-          {item.portions.length > 1 && !plain ? `${item.portions.length} × · ` : ''}
-          {item.portions.length > 1 && plain ? t('menu.from', { sum: sum(from) }) : sum(from)}
+          {from < Math.max(...prices) ? t('menu.from', { sum: sum(from) }) : sum(from)}
         </Text>
       </Box>
       {stopped ? <Badge label={t('menu.stopped')} tone="danger" /> : <Icon name="add" size="lg" tone="accent" />}

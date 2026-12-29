@@ -23,7 +23,7 @@
       "package": "uz.aethera.pos",
       "versionCode": 6,
       "adaptiveIcon": {
-        "backgroundColor": "#14319F",
+        "backgroundColor": "#0000FE",
         "foregroundImage": "./assets/brand/android-foreground.png",
         "monochromeImage": "./assets/brand/android-monochrome.png"
       },
@@ -46,7 +46,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#14319F",
+          "backgroundColor": "#0000FE",
           "image": "./assets/brand/android-foreground.png",
           "imageWidth": 200
         }
@@ -63,7 +63,7 @@
         "expo-notifications",
         {
           "icon": "./assets/brand/android-monochrome.png",
-          "color": "#14319F",
+          "color": "#0000FE",
           "defaultChannel": "ready"
         }
       ],

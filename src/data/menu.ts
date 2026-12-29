@@ -13,6 +13,12 @@ export function filterMenu(categories: Category[], categoryId: string | null, qu
     .filter((item) => q === '' || fold(item.name_uz).includes(q) || fold(item.name_ru).includes(q));
 }
 
+/** Sold-out dishes after the ones that can be ordered, each group in the menu's own order: still found, never in the way. */
+export const soldOutLast = (items: readonly MenuItem[]): MenuItem[] => [
+  ...items.filter((item) => item.stopped !== true),
+  ...items.filter((item) => item.stopped === true),
+];
+
 /** The kassa answered, and no dish can be shown (its menu is not entered yet). Not known yet, or no answer = false. */
 export const isMenuEmpty = (menu: Menu | undefined) => menu !== undefined && filterMenu(menu.categories, null, '').length === 0;
 

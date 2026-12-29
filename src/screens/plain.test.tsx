@@ -117,6 +117,7 @@ jest.mock('@/data/updates', () => ({ useUpdateInfo: () => ({ runtime: '1.0.5', c
 jest.mock('@/data/live', () => ({ useLive: () => ({ online: true }), useSubscribe: () => undefined, useLiveEvent: () => undefined }));
 jest.mock('@/data/alerts', () => ({ useReadyAlerts: jest.fn(), useCallAlerts: jest.fn(), useSeatedAlerts: jest.fn(), useNewOrderSound: jest.fn() }));
 jest.mock('@/data/discover', () => ({ discoverWithRetry: async () => mock.found }));
+jest.mock('@/data/voice/engine', () => ({ speechEngine: () => ({}), micAllowed: async () => true }));
 jest.mock('expo-audio', () => ({ requestRecordingPermissionsAsync: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-router', () => ({
@@ -396,10 +397,15 @@ describe('a restaurant whose menu is not entered yet', () => {
     expect(screen.queryByText(uz['order.opened'])).toBeNull();
   });
 
-  it('has no voice order either', async () => {
+  it('has no voice order either: nothing on it could be found', async () => {
     Object.assign(mock, { params: { id: 'o1' }, dishes: [] });
-    const screen = await open(<MenuScreen />, { plain: true });
-    await waitFor(() => expect(screen.queryByLabelText(uz['voice.title'])).toBeNull());
+    const empty = await open(<MenuScreen />, { plain: true });
+    await waitFor(() => expect(empty.getByText(uz['menu.empty'])).toBeTruthy());
+    expect(empty.queryByLabelText(plainText('voice.title'))).toBeNull();
+    await empty.unmount();
+    mock.dishes = [DISH];
+    const entered = await open(<MenuScreen />, { plain: true });
+    await waitFor(() => expect(entered.getByLabelText(plainText('voice.title'))).toBeTruthy());
   });
 
   it('«Buyurtmalarim» says «Band», not «0 soʻm»', async () => {
@@ -415,16 +421,13 @@ describe('a restaurant whose menu is not entered yet', () => {
     expect(plain.queryByText(/^0\s/)).toBeNull();
     await plain.unmount();
     const usual = await orders(false);
-    expect(usual.getByText(/^0\s/)).toBeTruthy();
+    expect(usual.getByText(uz['waiter.noDishes'])).toBeTruthy();
   });
 
   it('changes nothing for a restaurant that is not in plain mode (Namuna)', async () => {
     const page = await orderPage([], { plain: false });
     await waitFor(() => expect(page.getByText(uz['order.addDishes'])).toBeTruthy());
     expect(page.getByText(uz['order.empty'])).toBeTruthy();
-    await page.unmount();
-    const menu = await open(<MenuScreen />, { plain: false });
-    await waitFor(() => expect(menu.getByLabelText(uz['voice.title'])).toBeTruthy());
   });
 });
 

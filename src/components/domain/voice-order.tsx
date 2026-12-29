@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
-import type { ImageSourcePropType } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Linking, type ImageSourcePropType } from 'react-native';
 
 import { Badge } from '@/components/atoms/badge';
 import { Button } from '@/components/atoms/button';
 import { Chip, Stepper } from '@/components/atoms/controls';
-import { Input } from '@/components/atoms/input';
 import { DishThumb } from '@/components/atoms/photo';
 import { LiveMic } from '@/components/domain/live-mic';
 import { Banner } from '@/components/molecules/banner';
@@ -16,9 +15,9 @@ import type { MenuItem } from '@/data/contract';
 import { micAllowed, speechEngine } from '@/data/voice/engine';
 import { parseOrder, type VoiceLine } from '@/data/voice/parse';
 import { useT, type Key } from '@/i18n';
-import { usePlain } from '@/theme/plain';
 
-type Mic = 'idle' | 'on' | 'denied';
+/** `asking`: the phone is asked for its microphone; `idle`: nothing was understood, the next press speaks again. */
+type Mic = 'asking' | 'on' | 'idle' | 'denied';
 
 /** A line can go to the cart once it names one orderable dish and a portion. */
 const ready = (line: VoiceLine): line is VoiceLine & { item: MenuItem; portionId: string } =>
@@ -34,56 +33,67 @@ export type VoiceOrderSheetProps = {
 };
 
 /**
- * Tier 3: voice order. Speak (recognised on the phone, live, Uzbek) or type → the dishes found on the menu → the
- * waiter fixes counts, picks between look-alikes, removes lines → «Savatga qoʻshish». Nothing is sent from here: the
- * cart's usual «Oshxonaga yuborish» sends it.
+ * Tier 3: voice order. Opens listening (recognised on the phone, live, Uzbek) → the dishes found on the menu → the waiter
+ * fixes counts, picks between look-alikes, removes lines → «Savatga qoʻshish». Nothing is sent from here: the cart's
+ * usual «Oshxonaga yuborish» sends it. Speaking only (owner 2026-12-29: «prosta gapirish turadi»): what the voice did
+ * not find is on the menu behind this sheet, with its search.
  */
 export function VoiceOrderSheet({ visible, items, photoOf, onClose, onAdd }: VoiceOrderSheetProps) {
   const { t } = useT();
   const [engine] = useState(speechEngine);
-  const [text, setText] = useState('');
   const [lines, setLines] = useState<VoiceLine[] | null>(null);
-  const [mic, setMic] = useState<Mic>('idle');
+  const [mic, setMic] = useState<Mic>('asking');
   const [problem, setProblem] = useState<Key | null>(null);
+  /** Goes up with every «Gapirish»: the microphone is asked for anew. */
+  const [turn, setTurn] = useState(0);
+
+  useEffect(() => {
+    if (!visible || engine === null) return undefined;
+    // An answer that comes after the sheet closed must not turn the microphone on.
+    let current = true;
+    void micAllowed().then((allowed) => {
+      if (!current) return;
+      setMic(allowed ? 'on' : 'denied');
+      if (!allowed) setProblem('voice.micDenied');
+    });
+    return () => {
+      current = false;
+    };
+  }, [visible, engine, turn]);
 
   /** Every close starts the next voice order clean. */
   const reset = () => {
-    setText('');
     setLines(null);
-    setMic('idle');
+    setMic('asking');
     setProblem(null);
   };
   const close = () => {
     reset();
     onClose();
   };
+  const speak = () => {
+    setProblem(null);
+    setMic('asking');
+    setTurn((n) => n + 1);
+  };
 
-  const check = (value: string) => {
-    const found = parseOrder(value, items);
-    // Nothing clearly on the menu: no list of guesses, back to the mic with «qayta ayting» (owner 2026-12-10).
+  /** Each time only what was said this time: words not understood before must not come back with the next try. */
+  const heard = (spoken: string) => {
+    const found = parseOrder(spoken, items);
+    setMic('idle');
+    // Nothing clearly on the menu: no list of guesses, the mic again with «qayta ayting» (owner 2026-12-10).
     setLines(found.length > 0 ? found : null);
     setProblem(found.length > 0 ? null : 'voice.failed');
   };
 
-  const startMic = async () => {
-    setProblem(null);
-    if (await micAllowed()) setMic('on');
-    else {
-      setMic('denied');
-      setProblem('voice.micDenied');
-    }
-  };
-
-  const heard = (spoken: string) => {
-    setMic('idle');
-    const joined = text.trim() === '' ? spoken : `${text.trim()}, ${spoken}`;
-    setText(joined);
-    check(joined);
-  };
-
   const update = (index: number, change: Partial<VoiceLine>) =>
     setLines((current) => current?.map((l, i) => (i === index ? { ...l, ...change } : l)) ?? null);
-  const remove = (index: number) => setLines((current) => current?.filter((_, i) => i !== index) ?? null);
+  /** The last line removed: back to the mic, never an empty list. */
+  const remove = (index: number) =>
+    setLines((current) => {
+      const left = current?.filter((_, i) => i !== index) ?? [];
+      return left.length > 0 ? left : null;
+    });
 
   const toAdd = (lines ?? []).filter(ready);
   const add = () => {
@@ -100,38 +110,14 @@ export function VoiceOrderSheet({ visible, items, photoOf, onClose, onAdd }: Voi
   };
 
   const footer =
-    lines === null ? (
-      <Button title={t('voice.check')} icon="check" size="lg" disabled={text.trim() === ''} onPress={() => check(text)} block />
-    ) : (
-      <Stack gap="sm">
-        <Button title={t('voice.add', { n: toAdd.length })} icon="cart" size="lg" disabled={toAdd.length === 0} onPress={add} block />
-        <Button title={t('voice.edit')} variant="ghost" onPress={() => setLines(null)} block />
-      </Stack>
+    lines === null ? undefined : (
+      <Button title={t('voice.add', { n: toAdd.length })} icon="cart" size="lg" disabled={toAdd.length === 0} onPress={add} block />
     );
 
   return (
     <Sheet visible={visible} title={t('voice.title')} onClose={close} footer={footer}>
       {problem ? <Banner tone="warning" message={t(problem)} /> : null}
-      {lines === null ? (
-        <Stack gap="md">
-          <Text variant="footnote" tone="muted">
-            {t('voice.hint')}
-          </Text>
-          {engine && mic === 'on' ? (
-            <LiveMic engine={engine} preview={(spoken) => <OrderPreview text={spoken} items={items} />} onText={heard} onFail={(reason) => { setMic('idle'); setProblem(reason); }} />
-          ) : engine && mic === 'idle' ? (
-            <Button title={t('voice.speak')} icon="mic" size="lg" variant="tinted" onPress={() => void startMic()} block />
-          ) : null}
-          <Input
-            accessibilityLabel={t('voice.text')}
-            placeholder={t('voice.text')}
-            value={text}
-            onChangeText={setText}
-            multiline
-            autoCorrect={false}
-          />
-        </Stack>
-      ) : (
+      {lines !== null ? (
         <Stack gap="md">
           {lines.map((line, index) => (
             <VoiceLineEditor
@@ -142,6 +128,25 @@ export function VoiceOrderSheet({ visible, items, photoOf, onClose, onAdd }: Voi
               onRemove={() => remove(index)}
             />
           ))}
+        </Stack>
+      ) : engine && mic === 'on' ? (
+        <LiveMic
+          engine={engine}
+          preview={(spoken) => <OrderPreview text={spoken} items={items} />}
+          onText={heard}
+          onFail={(reason) => {
+            setMic(reason === 'voice.micDenied' ? 'denied' : 'idle');
+            setProblem(reason);
+          }}
+        />
+      ) : mic === 'asking' ? (
+        <Button title={t('voice.starting')} icon="mic" size="lg" variant="destructive" loading onPress={() => undefined} block />
+      ) : (
+        <Stack gap="sm">
+          {mic === 'denied' ? (
+            <Button title={t('voice.openSettings')} icon="settings" size="lg" onPress={() => void Linking.openSettings().catch(() => undefined)} block />
+          ) : null}
+          <Button title={t('voice.speak')} icon="mic" size="lg" variant={mic === 'denied' ? 'secondary' : 'primary'} onPress={speak} block />
         </Stack>
       )}
     </Sheet>
@@ -176,8 +181,6 @@ function VoiceLineEditor({
   onRemove: () => void;
 }) {
   const { t, sum, nameOf } = useT();
-  // On the grey card the unselected portion and the +/− (grey too) do not read as buttons.
-  const card = usePlain() ? 'border-2 border-separator bg-surface' : 'bg-surface-sunken';
   const item = line.item;
   const portion = item?.portions.find((p) => p.id === line.portionId);
   const pick = (candidate: MenuItem) => onChange({ item: candidate, portionId: candidate.portions[0]?.id ?? null, sure: true });
@@ -192,8 +195,9 @@ function VoiceLineEditor({
       ) : null}
     </Box>
   );
+  // White under the choices: on a grey or amber card the unselected portion and the +/− (grey too) do not read as buttons.
   return (
-    <Box radius="lg" p="md" gap="sm" className={ready(line) ? card : 'border-2 border-warning bg-warning/15'}>
+    <Box radius="lg" p="md" gap="sm" className={`border-2 bg-surface ${ready(line) ? 'border-separator' : 'border-warning'}`}>
       <Row justify="space-between" align="flex-start">
         {photo ? (
           <Row flex shrink gap="md" align="flex-start">
@@ -215,7 +219,7 @@ function VoiceLineEditor({
       {item && line.sure && item.portions.length > 1 ? (
         <Row wrap gap="sm">
           {item.portions.map((p) => (
-            <Chip key={p.id} label={`${p.label} · ${sum(p.price)}`} selected={p.id === line.portionId} onPress={() => onChange({ portionId: p.id })} />
+            <Chip key={p.id} wrap label={`${p.label} · ${sum(p.price)}`} selected={p.id === line.portionId} onPress={() => onChange({ portionId: p.id })} />
           ))}
         </Row>
       ) : null}

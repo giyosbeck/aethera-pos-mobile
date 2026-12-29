@@ -42,6 +42,24 @@ const RUSSIAN: Record<string, string> = {
   shurpu: 'shorva', manty: 'manti', kazan: 'qozon', kebab: 'kabob', kebaba: 'kabob', chay: 'choy', chaya: 'choy',
   lepeshka: 'non', lepeshki: 'non', lepeshku: 'non', salata: 'salat', salaty: 'salat',
 };
+/** Consonants the engine swaps for their voiced twin («kuska» came back as «kuzga» and «kuzka», owner's phone
+ * 2026-12-29), one letter for one letter, so an ending keeps its place. */
+const SOUND: Record<string, string> = { z: 's', g: 'k', q: 'k', d: 't', b: 'p', v: 'f', x: 'h' };
+/** Shorter words sound like too many others («qiz» ~ kis): there only q and k are one («koʻy» → qoʻy). */
+const SOUND_MIN = 4;
+const soundOf = (word: string, short: boolean) => Array.from(word, (ch) => (short && ch !== 'q' ? ch : (SOUND[ch] ?? ch))).join('');
+
+/** The menu's word for one that only sounds like it («kuzga» → kuska); the word itself when none or several do. */
+function menuWordFor(word: string, vocabulary: readonly string[]): string {
+  if (vocabulary.includes(word)) return word;
+  const alike = vocabulary.filter((v) => {
+    if (word.length !== v.length && !(v.length >= SOUND_MIN && ENDINGS.includes(word.slice(v.length)))) return false;
+    const short = v.length < SOUND_MIN;
+    return soundOf(word.slice(0, v.length), short) === soundOf(v, short);
+  });
+  return alike.length === 1 ? alike[0] : word;
+}
+
 const isTableWord = (w: string) => /^stol(ga|da|ning|ni)?$/.test(w) || /^(stolik|stola|stolu)$/.test(w);
 const isOrdinal = (w: string) => /^[a-z]+inchi$/.test(w) || /^[a-z]+nchi$/.test(w);
 
@@ -94,7 +112,7 @@ function tokensOf(words: string[], menuWords: ReadonlySet<string>, vocabulary: r
     }
     if (HINTS.has(word)) tokens.push({ kind: 'hint', word });
     else if (!FILLER.has(word) || (MENU_WORDS_KEPT.has(word) && menuWords.has(word))) {
-      const spoken = RUSSIAN[word] ?? word;
+      const spoken = menuWordFor(RUSSIAN[word] ?? word, vocabulary);
       // A word near no menu word is chatter («aka», «tez», «qani»): if kept, it would take the count or sink the dish.
       if (nearMenu(spoken, words[i - 1], words[i + 1], vocabulary)) tokens.push({ kind: 'word', word: spoken });
     }
@@ -143,8 +161,22 @@ function levenshtein(a: string, b: string): number {
 /** Uzbek case/plural endings on a spoken dish name: oshdan, somsani, mantilar, choyga. */
 const ENDINGS = ['dan', 'ni', 'ga', 'lar', 'larni', 'larga', 'lardan', 'ning', 'si', 'sidan', 'ini', 'idan', 'i'];
 
+/** The live text is read again at every new word, against the same menu: pairs compared once are kept. */
+const compared = new Map<string, number>();
+const COMPARED_MAX = 20_000;
+
 export function wordSimilarity(spoken: string, menu: string): number {
   if (spoken === menu) return 1;
+  const pair = `${spoken} ${menu}`;
+  const known = compared.get(pair);
+  if (known !== undefined) return known;
+  if (compared.size >= COMPARED_MAX) compared.clear();
+  const value = compareWords(spoken, menu);
+  compared.set(pair, value);
+  return value;
+}
+
+function compareWords(spoken: string, menu: string): number {
   if (menu.length >= 3 && spoken.startsWith(menu) && ENDINGS.includes(spoken.slice(menu.length))) return 0.92;
   const sim = 1 - levenshtein(spoken, menu) / Math.max(spoken.length, menu.length);
   // Below half the letters right it is a different word: count it as not said at all.
@@ -173,7 +205,10 @@ export function similarity(spoken: string[], variant: string[]): number {
   // Letters only, no ending/prefix bonus: «shorvamol» must not count as «shorva» said in full.
   const spokenJoined = spoken.join('');
   const variantJoined = variant.join('');
-  const joined = 0.95 * Math.max(0, 1 - levenshtein(spokenJoined, variantJoined) / Math.max(spokenJoined.length, variantJoined.length));
+  // Letters missing or too many already cost this much: no need to compare them one by one (most of the menu).
+  const longest = Math.max(spokenJoined.length, variantJoined.length);
+  if (0.95 * (1 - Math.abs(spokenJoined.length - variantJoined.length) / longest) <= byWords) return byWords;
+  const joined = 0.95 * Math.max(0, 1 - levenshtein(spokenJoined, variantJoined) / longest);
   return Math.max(byWords, joined);
 }
 
@@ -197,7 +232,11 @@ function variantsOf(item: MenuItem): Variant[] {
     // «Oshga qoʻshimcha: qazi» said as «qazi» is more likely the cold starter «Qazi».
     for (const part of bare.split(':')) add(part, 0.85);
     for (const note of name.match(/\(([^)]*)\)/g) ?? []) {
-      for (const part of note.slice(1, -1).split(/[/,]/)) add(part, 0.8);
+      for (const part of note.slice(1, -1).split(/[/,]/)) {
+        add(part, 0.8);
+        // «kfc tovuq» is all of «KFC (tovuq, suyaksiz)» that anyone says: one dish, not KFC and Tovuq.
+        add(`${bare} ${part}`, 1);
+      }
     }
   }
   return variants;
@@ -222,34 +261,79 @@ export const SURE_FLOOR = 0.7;
  * («salat», «kabob», bare «qoʻy» / «mol», 0.75–0.8) is dropped: the waiter adds it by tap. */
 export const ASK_FLOOR = 0.85;
 
+type MenuEntry = { item: MenuItem; variants: Variant[] };
+/** The dishes some words name: the best fit, and every dish that ties with it (just the best one = sure). */
+type Match = { words: string[]; score: number; tied: MenuItem[] };
+
+function matchOf(words: string[], menu: readonly MenuEntry[]): Match | null {
+  const ranked = menu
+    .map(({ item, variants }) => ({ item, score: Math.max(...variants.map((v) => v.weight * similarity(words, v.words))) }))
+    .sort((a, b) => b.score - a.score);
+  const best = ranked[0];
+  if (best === undefined || best.score < SURE_FLOOR) return null;
+  const tied = ranked.filter((r) => best.score - r.score < SURE_GAP).map((r) => r.item);
+  return tied.length > 1 && best.score < ASK_FLOOR ? null : { words, score: best.score, tied };
+}
+
+type Cut = { dishes: Match[]; worst: number };
+
+/**
+ * The words cut into dish names said one after another without counts («kuska mol kuska qoʻy»), each part clearly one
+ * dish: the cut whose weakest part fits best, and of equal ones the one with fewer dishes. Null when no cut is clear.
+ */
+function cutIntoDishes(words: string[], menu: readonly MenuEntry[]): Cut | null {
+  const longestName = Math.max(1, ...menu.flatMap((m) => m.variants.map((v) => v.words.length)));
+  // From the end back: `tails[i]` is the best cut of the words from i on.
+  const tails = words.reduceRight<(Cut | null)[]>(
+    (after, _, at) => {
+      const lengths = Array.from({ length: Math.min(longestName, words.length - at) }, (__, i) => i + 1);
+      const best = lengths.reduce<Cut | null>((found, n) => {
+        const tail = after[n - 1];
+        const first = tail === null ? null : matchOf(words.slice(at, at + n), menu);
+        if (tail === null || first === null || first.tied.length > 1 || first.score < ASK_FLOOR) return found;
+        const cut = { dishes: [first, ...tail.dishes], worst: Math.min(first.score, tail.worst) };
+        const better = found === null || cut.worst > found.worst || (cut.worst === found.worst && cut.dishes.length < found.dishes.length);
+        return better ? cut : found;
+      }, null);
+      return [best, ...after];
+    },
+    [{ dishes: [], worst: 1 }],
+  );
+  return tails[0];
+}
+
+/** One dish, or several said in a row where that fits the words better than any one dish does. */
+function dishesOf(words: string[], menu: readonly MenuEntry[]): Match[] {
+  const whole = matchOf(words, menu);
+  // Said in full and nothing else said: there is nothing to cut.
+  if (whole !== null && whole.tied.length === 1 && whole.score === 1) return [whole];
+  const cut = words.length > 1 ? cutIntoDishes(words, menu) : null;
+  if (cut !== null && cut.worst > (whole?.score ?? 0)) return cut.dishes;
+  return whole === null ? [] : [whole];
+}
+
 export function parseOrder(text: string, items: readonly MenuItem[]): VoiceLine[] {
   const menu = items.filter(orderable).map((item) => ({ item, variants: variantsOf(item) }));
   const menuWords = new Set(menu.flatMap((m) => m.variants.flatMap((v) => v.words)));
   // Menu words, and whole names written together («jizzaxsomsa» the STT joined).
   const vocabulary = [...new Set([...menuWords, ...menu.flatMap((m) => m.variants.map((v) => v.words.join('')))])];
-  return chunksOf(text)
-    .flatMap((chunk) => segmentsOf(tokensOf(chunk, menuWords, vocabulary)))
-    .flatMap((segment): VoiceLine[] => {
-      const ranked = menu
-        .map(({ item, variants }) => ({
-          item,
-          score: Math.max(...variants.map((v) => v.weight * similarity(segment.words, v.words))),
-        }))
-        .sort((a, b) => b.score - a.score);
-      const best = ranked[0];
-      if (best === undefined || best.score < SURE_FLOOR) return [];
-      const tied = ranked.filter((r) => best.score - r.score < SURE_GAP);
-      const sure = tied.length === 1;
-      if (!sure && best.score < ASK_FLOOR) return [];
-      return [
-        {
-          heard: segment.words.join(' '),
-          qty: Math.min(99, Math.max(1, segment.qty ?? 1)),
-          item: best.item,
-          portionId: pickPortion(best.item, segment.hints),
-          sure,
-          candidates: tied.slice(0, 3).map((r) => r.item),
-        },
-      ];
+  return chunksOf(text).flatMap((chunk) => {
+    const tokens = tokensOf(chunk, menuWords, vocabulary);
+    const countFirst = tokens[0]?.kind === 'num';
+    return segmentsOf(tokens).flatMap((segment) => {
+      const dishes = dishesOf(segment.words, menu);
+      // One count among several dishes is the one it was said next to: «ikkita osh manti», «osh manti ikkita».
+      const counted = countFirst ? 0 : dishes.length - 1;
+      return dishes.map(
+        ({ words, tied }, index): VoiceLine => ({
+          heard: words.join(' '),
+          qty: index === counted ? Math.min(99, Math.max(1, segment.qty ?? 1)) : 1,
+          item: tied[0],
+          portionId: pickPortion(tied[0], segment.hints),
+          sure: tied.length === 1,
+          candidates: tied.slice(0, 3),
+        }),
+      );
     });
+  });
 }

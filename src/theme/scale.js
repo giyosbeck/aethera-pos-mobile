@@ -29,6 +29,8 @@ const sizes = {
   /** The widest a page's content gets on a wide screen (a desktop browser): a readable column, centred. */
   page: 720,
   control: 52,
+  /** The one big round button over a list (the menu's mic): found without looking, hit with a thumb while walking. */
+  fab: 72,
   'avatar-sm': 28,
   'avatar-md': 40,
   'avatar-lg': 60,

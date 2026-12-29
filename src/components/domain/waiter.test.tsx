@@ -226,3 +226,22 @@ describe('the PIN pad', () => {
     expect(screen.getByText('5').props.maxFontSizeMultiplier).toBe(PLAIN_MAX_FONT_SCALE);
   });
 });
+
+describe('MenuItemRow price (owner’s recording, 2026-12-29: «2 × · 30 000 soʻm» read as two of something)', () => {
+  const dish = (...prices: number[]) =>
+    ({ id: 'd', name_uz: 'Kuska', name_ru: '', active: true, portions: prices.map((price, i) => ({ id: `p${i}`, label: `${i}`, price })) }) as unknown as MenuItem;
+  const show = (item: MenuItem) =>
+    render(
+      <I18nProvider>
+        <MenuItemRow item={item} onPress={() => undefined} />
+      </I18nProvider>,
+    );
+
+  it('says «from» only where the portions cost differently', async () => {
+    await show(dish(55_000, 30_000));
+    expect(screen.getByText(/^30\s000\ssoʻmdan$/)).toBeTruthy();
+    await show(dish(30_000, 30_000));
+    expect(screen.getByText(/^30\s000\ssoʻm$/)).toBeTruthy();
+    expect(screen.queryByText(/×/)).toBeNull();
+  });
+});

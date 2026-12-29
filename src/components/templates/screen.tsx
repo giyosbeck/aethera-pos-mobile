@@ -26,6 +26,9 @@ export type ScreenProps = {
   footer?: ReactNode;
   /** false: the content lays itself out (grids that scroll on their own). */
   scroll?: boolean;
+  /** A `Fab` over the bottom right of the content, above the footer. Only with `scroll={false}`; the list leaves room
+   * for it at its end (`ItemList underFab`). */
+  floating?: ReactNode;
   /** Kitchen tablet: bigger header and banners. */
   large?: boolean;
   /** A hidden way in (the menu device handed to guests): holding the title opens it; no visible button. */
@@ -40,7 +43,7 @@ export type ScreenProps = {
  * Tier 4: every screen's frame — safe area, header, the offline banner (always at the very top when the kassa is
  * unreachable) and the DEMO strip, then the content.
  */
-export function Screen({ title, subtitle, onBack, actions, toolbar, footer, scroll = true, large, onTitleLongPress, onRefresh, refreshing = false, children }: ScreenProps) {
+export function Screen({ title, subtitle, onBack, actions, toolbar, footer, scroll = true, floating, large, onTitleLongPress, onRefresh, refreshing = false, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const { online } = useLive();
   const { saved } = useSession();
@@ -103,7 +106,10 @@ export function Screen({ title, subtitle, onBack, actions, toolbar, footer, scro
           {children}
         </ScrollView>
       ) : (
-        <Box flex>{children}</Box>
+        <Box flex>
+          {children}
+          {floating ? <Box className="absolute bottom-lg right-lg">{floating}</Box> : null}
+        </Box>
       )}
       {footer ? (
         <Box px="lg" pt="sm" bg="background" style={{ paddingBottom: insets.bottom + spacing.sm }}>

@@ -20,6 +20,18 @@ export const guestsWaiting = (table: Pick<Table, 'camera' | 'open_order'>): 'wai
 /** The halls from top to bottom, as the kassa orders them. */
 export const inOrder = (zones: Zone[]): Zone[] => zones.slice().sort((a, b) => a.sort - b.sort);
 
+/**
+ * The hall to say beside a table's name, where the name alone does not tell which table it is: each hall of Namuna counts
+ * from 1, so a waiter had two «2-stol» orders (owner's recording 2026-12-29). Null when no other hall has that name.
+ */
+export const hallToTell = (data: TablesResponse | undefined, tableId: string): string | null => {
+  const zones = data?.zones ?? [];
+  const hall = zones.find((zone) => zone.tables.some((table) => table.id === tableId));
+  const name = hall?.tables.find((table) => table.id === tableId)?.name;
+  const shared = zones.some((zone) => zone.id !== hall?.id && zone.tables.some((table) => table.name === name));
+  return hall && shared ? hall.name : null;
+};
+
 /** The tables whose guests wait: the late ones first, then as they stand in the halls. */
 export const waitingTables = (zones: Zone[]): Table[] => {
   const tables = inOrder(zones).flatMap((zone) => zone.tables);

@@ -1,5 +1,5 @@
 import type { Table, TablesResponse } from './contract';
-import { cameraRefresh, CAMERA_REFRESH_MS, guestsWaiting, isLongName, staffSeated, waitingTables, wideTiles } from './floor';
+import { cameraRefresh, CAMERA_REFRESH_MS, guestsWaiting, hallToTell, isLongName, staffSeated, waitingTables, wideTiles } from './floor';
 
 describe('staffSeated — KULRANG tile', () => {
   it('greys a table only when the camera says staff sit there', () => {
@@ -88,5 +88,23 @@ describe('long table names', () => {
   it('leaves a hall of short names three in a row at any size, and waits for the list', () => {
     expect(wideTiles(hall('Stol 7', 'Stol 14-1'), 360, 3)).toBe(false);
     expect(wideTiles(undefined, 360, 3)).toBe(false);
+  });
+});
+
+describe('hallToTell — each hall of Namuna counts its tables from 1', () => {
+  const zone = (id: string, name: string, ...tables: string[]) =>
+    ({ id, name, sort: 1, tables: tables.map((t) => ({ id: `${id}-${t}`, name: t, seats: 4, open_order: null })) });
+  const data: TablesResponse = { zones: [zone('a', '1-zal', '1', '2'), zone('b', 'Soʻrilar', '2', '7')] };
+
+  it('names the hall only where the number stands in another hall too', () => {
+    expect(hallToTell(data, 'a-2')).toBe('1-zal');
+    expect(hallToTell(data, 'b-2')).toBe('Soʻrilar');
+    // Sinov's names are unique: nothing is added to them.
+    expect(hallToTell(data, 'b-7')).toBeNull();
+  });
+
+  it('says nothing while the list is not here, or for a table no longer in it', () => {
+    expect(hallToTell(undefined, 'a-2')).toBeNull();
+    expect(hallToTell(data, 'gone')).toBeNull();
   });
 });

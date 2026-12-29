@@ -4,7 +4,7 @@ import { requestRecordingPermissionsAsync } from 'expo-audio';
 /**
  * On-device speech recognition: tinyasr inside the app (modules/tinyasr, GPL-3.0-or-later; Uzbek model only). Audio
  * never leaves the phone and no internet is needed. APKs up to 1.0.2 and iPhone apps before 1.0.5 have no engine, and a
- * phone whose CPU the library does not cover has none either: then there is no mic button and the waiter types.
+ * phone whose CPU the library does not cover has none either: then there is no mic, the waiter picks dishes by tap.
  */
 
 export type TinyasrWord = { text: string; start: number; end: number };
@@ -46,7 +46,7 @@ export function speechEngine(): SpeechEngine | null {
   }
 }
 
-/** Asks for the microphone. False when the waiter says no: the waiter types. */
+/** Asks for the microphone. False when the answer is no. */
 export async function micAllowed(): Promise<boolean> {
   try {
     return (await requestRecordingPermissionsAsync()).granted;

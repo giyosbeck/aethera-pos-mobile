@@ -16,6 +16,7 @@ import { Screen } from '@/components/templates/screen';
 import { keys } from '@/data/api';
 import type { ItemStatusRequest, OrderItem } from '@/data/contract';
 import { isRemote } from '@/data/endpoint';
+import { hallToTell } from '@/data/floor';
 import { isMenuEmpty } from '@/data/menu';
 import { menuPhotos } from '@/data/menu-photo';
 import { useSession } from '@/data/session';
@@ -46,6 +47,9 @@ export default function OrderScreen() {
   const order = useQuery({ queryKey: keys.order(id), queryFn: () => api.order(id) });
   // The bill's dishes carry only `menu_item_id`: their photos come from the menu (the menu screen's cache when warm).
   const menu = useQuery({ queryKey: keys.menu, queryFn: api.menu, staleTime: 60_000 });
+  // The hall beside the table's number (the tables page's cache when warm).
+  const tables = useQuery({ queryKey: keys.tables, queryFn: api.tables, staleTime: 60_000 });
+  const hall = order.data ? hallToTell(tables.data, order.data.table_id) : null;
   const photoOf = useMemo(() => menuPhotos(menu.data, saved), [menu.data, saved]);
   // Held until the kassa says its version: «Olib bordim» must not appear above «Bekor qilish» under a finger (it cannot
   // be undone at the kassa).
@@ -100,7 +104,7 @@ export default function OrderScreen() {
   return (
     <Screen
       title={data ? t('order.title', { table: data.table_name }) : t('common.loading')}
-      subtitle={data ? `${t('order.guests', { n: data.guests })} · ${data.waiter_name}` : undefined}
+      subtitle={data ? [hall, t('order.guests', { n: data.guests }), data.waiter_name].filter(Boolean).join(' · ') : undefined}
       onBack={() => router.back()}
       footer={
         data && canFree && noMenu ? (
