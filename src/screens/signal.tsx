@@ -103,8 +103,10 @@ function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; re
   const video = series || remote ? null : videoOf(alert?.clip_url);
   const gif = shown && remote && rid ? remoteGifSource(remote, rid, id, day, shown.gif) : shown && series ? { uri: gifUrl(series, shown.gif) } : null;
 
+  // A kitchen or storage event is about a place: nobody waited there, so no waiting status and no «waiting» in the label.
+  const aboutTable = alert?.kind === 'table_unattended';
   // «Ofitsiant kelmadi» in plain mode is told in the app's own words, never the camera's text.
-  const told = plain && alert?.kind === 'table_unattended' && alert.table ? alert.table : null;
+  const told = plain && aboutTable && alert.table ? alert.table : null;
   // Read when the page opens: whether sending someone still helps.
   const [openedAt] = useState(() => Date.now());
   const fresh = alert !== null && alert.acked_at === null && openedAt - Date.parse(alert.at) <= UNATTENDED_FRESH_MS;
@@ -126,14 +128,14 @@ function ManagerSignal({ id, day, relay, onBack }: { id: string; day: string; re
       {alerts.data && !alert ? <EmptyState icon="control" message={t('signal.notFound')} /> : null}
       {alert ? (
         <Box gap="md">
-          {manifest ? <WaitStatus manifest={manifest} /> : null}
+          {manifest && aboutTable ? <WaitStatus manifest={manifest} /> : null}
           {gif && shown && caption ? (
             <ClipFrame
               key={reload}
               uri={gif.uri}
               headers={'headers' in gif ? gif.headers : undefined}
               retries={remote ? 3 : 0}
-              label={t('signal.clipLabel', { table: place, wait: shown.wait ?? mss(shown.wait_s * 1000) })}
+              label={aboutTable ? t('signal.clipLabel', { table: place, wait: shown.wait ?? mss(shown.wait_s * 1000) }) : alert.title}
               caption={(plain
                 ? [t('signal.fast')]
                 : [

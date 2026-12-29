@@ -593,6 +593,17 @@ describe('the manager and the director', () => {
       expect(screen.getByText(uz['signal.sendWaiter'])).toBeTruthy();
     });
 
+    it.each([true, false])('a kitchen event (plain: %s) is about a place: its title and video, nobody «waited» and nothing «closed»', async (plain) => {
+      mock.alerts = [{ ...ALERT, kind: 'cutlery_pocket', table: null, zone: 'Salat oshxonasi', title: 'Tekshiring: qoshiq-vilka', text: '17:32:10 · quti yonida' }];
+      const event = manifest({ table: null, seated_at: null, status: 'closed', gifs: [{ wait_s: 0, wait: '0:00', gif: 'stol5-0000.gif', gif_s: 6, covered_s: 12, speed: '2x' }] });
+      const screen = await show(event, plain);
+      await waitFor(() => expect(screen.getByLabelText('Tekshiring: qoshiq-vilka')).toBeTruthy()); // the GIF itself
+      expect(screen.getByText(uz['control.ack'])).toBeTruthy();
+      for (const word of [uz['signal.closed'], plainText('signal.closed'), uz['signal.served'], uz['signal.noWaiter'], uz['signal.sendWaiter']]) {
+        expect(screen.queryByText(word)).toBeNull();
+      }
+    });
+
     it('is the same page as before for a restaurant without plain mode', async () => {
       const screen = await show(manifest({}), false);
       await waitFor(() => expect(screen.getByText(ALERT.title)).toBeTruthy());
