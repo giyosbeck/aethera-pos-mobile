@@ -20,7 +20,7 @@ import type { Role, StaffRow } from '@/data/contract';
 import { isApiError } from '@/data/http';
 import { isRemote } from '@/data/endpoint';
 import { useSession } from '@/data/session';
-import { defaultPin, firstPin, manageableRoles, offeredRoles, pinFromBytes, staffBody, staffPhoneOk, type FirstPin, type StaffDraft } from '@/data/staff';
+import { defaultPin, firstPin, manageableRoles, newPersonRoles, offeredRoles, pinFromBytes, staffBody, staffPhoneOk, type FirstPin, type StaffDraft } from '@/data/staff';
 import { useStaffRemoval, visibleStaff } from '@/data/staff-removal';
 import { useStations } from '@/data/stations';
 import { useFeaturesOff, useRoleLadder } from '@/data/version';
@@ -46,7 +46,7 @@ export default function StaffScreen() {
   const roles = manageableRoles(saved.staff, ladder);
   // Cook and cashier leave the form where the restaurant switched them off; everyone listed stays editable (`roles`).
   const off = useFeaturesOff();
-  const offered = offeredRoles(roles, off);
+  const offered = newPersonRoles(offeredRoles(roles, off));
   const roleName = (role: Role) => roleLabel(t, role);
 
   const list = useQuery({ queryKey: keys.staff, queryFn: api.staff, retry: false, enabled: roles.length > 0 });
@@ -102,7 +102,7 @@ export default function StaffScreen() {
   // «Ishlayapti / Ishlamayapti» repeats «Oʻchirish» where the kassa has it: shown only for someone already switched off.
   const wasOff = list.data?.staff.some((row) => row.id === draft?.id && !row.active) === true;
   const askActive = !self && (!plain || (!isNew && (wasOff || !removal.supported)));
-  const roleChoices = offeredRoles(roles, off, draft?.id ? (list.data?.staff.find((row) => row.id === draft.id)?.role ?? null) : null);
+  const roleChoices = isNew ? offered : offeredRoles(roles, off, list.data?.staff.find((row) => row.id === draft?.id)?.role ?? null);
   const add = () => open(blank(offered[0] ?? 'waiter'));
   const canAdd = roles.length > 0 && list.data !== undefined;
   const rows = visibleStaff(list.data?.staff ?? [], removal.view);

@@ -240,6 +240,22 @@ describe('Xodimlar', () => {
     await waitFor(() => expect(screen.getByText(uz['staff.station'])).toBeTruthy());
     expect(screen.queryAllByText(uz['role.cook']).length).toBeGreaterThan(1);
   });
+
+  it('starts a new person on «Menejer» for the director and on «Ofitsiant» for the manager (Namuna)', async () => {
+    const chosen = async (role: string) => {
+      const screen = await open(<StaffScreen />, role, undefined);
+      await waitFor(() => expect(screen.getByLabelText(uz['staff.add'])).toBeTruthy());
+      await fireEvent.press(screen.getByLabelText(uz['staff.add']));
+      const label = role === 'admin' ? uz['role.manager'] : uz['role.waiter'];
+      await waitFor(() => expect(screen.getByRole('tab', { name: label, selected: true })).toBeTruthy());
+      const roles = [uz['role.waiter'], uz['role.cook'], uz['role.cashier'], uz['role.manager']];
+      const picked = roles.filter((name) => screen.queryByRole('tab', { name, selected: true }) !== null);
+      await screen.unmount();
+      return picked;
+    };
+    expect(await chosen('admin')).toEqual([uz['role.manager']]);
+    expect(await chosen('manager')).toEqual([uz['role.waiter']]);
+  });
 });
 
 describe('a switched-off screen reached anyway (old notification, link)', () => {

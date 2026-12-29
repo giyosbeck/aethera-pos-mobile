@@ -10,7 +10,7 @@ import { ApiError } from './http';
 import { filterMenu, hasStopList } from './menu';
 import { allowedSegments, routeFor } from './route';
 import { canSell, countDiff, parseCount, stationDay } from './sales';
-import { defaultPin, manageableRoles, offeredRoles, staffBody, type StaffDraft } from './staff';
+import { defaultPin, manageableRoles, newPersonRoles, offeredRoles, staffBody, type StaffDraft } from './staff';
 import { canStop, canVoidItem, EMPTY, isExpired, modeForRole } from './session-store';
 import { featuresOff } from './version';
 import { ru, uz } from '../i18n/dictionary';
@@ -634,6 +634,25 @@ describe('role chips in the Xodimlar form', () => {
 
   it('keeps the role of a person who already has it, so opening the form never leaves them without one', () => {
     expect(offeredRoles(roles, new Set(['kitchen', 'cashier']), 'cook')).toEqual(['waiter', 'cook', 'manager']);
+  });
+});
+
+describe('role chips for a new person', () => {
+  const director = manageableRoles({ id: 'a', name: 'Direktor', role: 'admin' }, 2);
+  const manager = manageableRoles({ id: 'm', name: 'Menejer', role: 'manager' }, 2);
+
+  it('starts on «Menejer» for the director, who adds only managers (owner 2026-12-29); no other role is lost', () => {
+    expect(newPersonRoles(offeredRoles(director, new Set()))).toEqual(['manager', 'waiter', 'cook', 'cashier']);
+    expect(newPersonRoles(offeredRoles(director, new Set(['kitchen', 'cashier'])))).toEqual(['manager', 'waiter']);
+  });
+
+  it('starts the business owner on «Menejer» too, never on «Direktor»', () => {
+    const owner = manageableRoles({ id: 'o', name: 'Egasi', role: 'admin', cloud_role: 'owner' }, 2);
+    expect(newPersonRoles(owner)).toEqual(['manager', 'waiter', 'cook', 'cashier', 'admin']);
+  });
+
+  it('keeps the manager on «Ofitsiant»: a manager adds waiters and cooks and may not add managers', () => {
+    expect(newPersonRoles(offeredRoles(manager, new Set()))).toEqual(['waiter', 'cook', 'cashier']);
   });
 });
 

@@ -38,6 +38,14 @@ export const offeredRoles = (roles: readonly Role[], off: ReadonlySet<string> | 
     (role) => role === current || ((role !== 'cook' || switchedOn(off, 'kitchen')) && (role !== 'cashier' || switchedOn(off, 'cashier'))),
   );
 
+/**
+ * Role chips for a NEW person; the form starts on the first one. Whoever may add managers (the director, the business
+ * owner) starts on «Menejer»: they add only their managers, and managers add the waiters and cooks (owner 2026-12-29).
+ * «Ofitsiant» stood there before, so a manager could be saved as a waiter by mistake.
+ */
+export const newPersonRoles = (offered: readonly Role[]): Role[] =>
+  offered.includes('manager') ? ['manager', ...offered.filter((role) => role !== 'manager')] : [...offered];
+
 /** The Xodimlar form. `phone` starts empty every time: the kassa never returns a number (write-only). */
 export type StaffDraft = { id: string | null; name: string; role: Role; station: string | null; pin: string; active: boolean; phone: string };
 
